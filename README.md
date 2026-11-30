@@ -11,6 +11,7 @@ gastos.
 
 El diseño técnico completo vive en
 [`docs/superpowers/specs/2026-11-30-expense-tracker-design.md`](docs/superpowers/specs/2026-11-30-expense-tracker-design.md).
+El estado de avance y los pendientes están en [`PROGRESS.md`](PROGRESS.md).
 
 ## Desarrollo local
 
