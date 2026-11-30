@@ -20,9 +20,9 @@ Aplicación web personal para registrar ingresos, gastos y pagos de deuda, con p
 | Auth | Un usuario definido por variables de entorno, sesión firmada |
 | Moneda | PEN fija en v1, `DECIMAL(14,2)`, formato `S/ 1,234.56` |
 | Zona horaria | `America/Lima` por defecto para "mes actual" y "hoy"; fechas de negocio como `DATE` |
-| Deploy | Docker Compose (app + PostgreSQL + Caddy), imagen en GHCR |
-| Runtime | Gunicorn, **1 worker con 8 threads**, detrás de Caddy |
-| Logs | JSON a stdout con `structlog` + access log JSON de Caddy |
+| Deploy | Docker Compose (app + PostgreSQL) + Nginx del host, imagen en GHCR |
+| Runtime | Gunicorn, **1 worker con 8 threads**, detrás de Nginx |
+| Logs | JSON a stdout con `structlog` + access log JSON de Nginx |
 | Tests | `pytest` contra **PostgreSQL real**, misma versión que producción |
 | CI/CD | Un solo workflow `.github/workflows/ci.yml` con deploy condicionado por `needs` |
 | Calidad | `ruff` (lint + format), `pytest`, `pre-commit`, `alembic check` |
@@ -89,7 +89,7 @@ expense-tracker/
 ├─ assets/css/             # fuente PostCSS
 ├─ migrations/             # Alembic (env.py, versions/)
 ├─ tests/
-├─ deploy/                 # Caddyfile, backup.sh, init-test-db.sql
+├─ deploy/                 # nginx/, backup.sh, init-test-db.sql
 ├─ alembic.ini
 ├─ wsgi.py                 # app = create_app()
 ├─ Dockerfile
@@ -263,7 +263,7 @@ Contrato de respuestas:
 - `AuthService.authenticate(username, password) -> bool`: usuario con `hmac.compare_digest`, contraseña con `check_password_hash`.
 - `LoginRateLimiter` (`auth/rate_limit.py`): `allow(ip) -> bool`, `record_failure(ip)`, `reset(ip)`, `clear()`. Ventana deslizante de 15 minutos con `dict[str, deque[float]]` y `threading.Lock`. 5 fallos permitidos; el **6.º intento** dentro de la ventana responde 429 con `Retry-After`. Un login exitoso llama `reset(ip)`.
 - El limiter es un objeto único por app, en `app.extensions["login_rate_limiter"]`; los tests lo limpian en una fixture autouse.
-- La IP real llega por `ProxyFix(x_for=1, x_proto=1, x_host=1)` porque solo Caddy puede alcanzar la app (§11).
+- La IP real llega por `ProxyFix(x_for=1, x_proto=1, x_host=1)` porque solo Nginx puede alcanzar la app (§11).
 
 ### `categories`
 
@@ -492,7 +492,6 @@ app/static/css/app.css       # generado, ignorado por git
 | `POSTGRES_USER` | compose | `finance` | credencial de la base |
 | `POSTGRES_PASSWORD` | compose | — | credencial de la base |
 | `POSTGRES_DB` | compose | `finance` | nombre de la base |
-| `DOMAIN` | deploy | — | Caddy |
 | `APP_IMAGE` | deploy | — | tag de imagen en compose |
 | `TEST_DATABASE_URL` | tests | — | base `finance_test` |
 
@@ -519,11 +518,14 @@ app:
 - CSRF global con Flask-WTF en POST/PUT/DELETE; token en header `X-CSRFToken` vía `hx-headers` y campo oculto en formularios.
 - Contraseña solo como hash scrypt de Werkzeug; nunca se loguea ni se devuelve.
 - Rate limit de login determinista: 1 worker, contador en memoria, 5 fallos/15 min por IP real; el 6.º intento responde 429. Reinicio del contenedor limpia contadores (documentado y aceptable para uso personal).
-- `ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`: Caddy es el único origen posible de la app, así que confiar en un salto es seguro. Sin esto, todas las IPs serían la del proxy.
-- Headers en Caddy: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, CSP:
+- `ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`: Nginx es el único origen posible de la app, así que confiar en un salto es seguro. Sin esto, todas las IPs serían la del proxy.
+- Nginx del host (ya operativo con otros sitios) añade un `server` block para `finance.cristianjhl.com`; no se detiene ni se modifica ningún site existente. TLS con `certbot --nginx` y renovación por el timer del sistema.
+- Headers en el server 443 de Nginx, vía `deploy/nginx/security-headers.conf`: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, CSP:
   `default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
   `style-src 'unsafe-inline'` es una excepción deliberada: htmx inyecta un `<style>` para sus indicadores y no hay estilos controlados por el usuario; `script-src` permanece estricto y el CSS de la app es externo.
-- Solo Caddy publica 80/443. PostgreSQL y la app quedan en la red interna de Compose.
+- Nginx publica 80/443 en el host. La app se publica solo en `127.0.0.1:8000` y PostgreSQL no publica puertos: ambos quedan fuera del alcance de internet.
+- Contenedor de la app como usuario no-root (uid 10001) y sin shell de sistema.
+- `debug=False` en producción; `SECRET_KEY` de producción distinto del local.
 - Contenedor de la app como usuario no-root (uid 10001) y sin shell de sistema.
 - `debug=False` en producción; `SECRET_KEY` de producción distinto del local.
 
@@ -533,7 +535,8 @@ app:
 - Middleware por request: genera o propaga `X-Request-ID`, enlaza `request_id`, `http.method`, `http.path`, y al terminar emite `http.request` con `status` y `duration_ms`. Status ≥ 500 en nivel `error`.
 - Eventos de dominio: `movement.created|updated|deleted`, `budget.created|updated|deleted`, `category.created|renamed|deleted`, `auth.login_succeeded|login_failed|rate_limited`.
 - Nunca se loguean contraseñas, hashes ni el cuerpo completo del formulario.
-- Caddy escribe access log JSON a `/data/access.log` con rotación (10 MiB, 5 archivos).
+- Nginx escribe access log JSON en `/var/log/nginx/finance.access.log` usando un `log_format` en `/etc/nginx/conf.d/00-json-log.conf`; la rotación la hace `logrotate` del sistema.
+- Los logs de la app van a stdout y los recoge Docker con `json-file` (tamaño y archivos limitados).
 - `/healthz` ejecuta `SELECT 1` con timeout corto y responde 200/503; lo usan el healthcheck de Compose y el job de deploy.
 
 ## 13. Pruebas
@@ -593,20 +596,28 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 
 ### VPS
 
-- Ubuntu con Docker Engine + Compose plugin; usuario `deploy` en el grupo `docker` y clave SSH dedicada sin passphrase.
-- `/opt/finance/`: `docker-compose.yml`, `Caddyfile`, `.env`, `backups/`.
+- Ubuntu con Docker Engine + Compose plugin; usuario `deploy` en el grupo `docker` (`usermod -aG docker deploy`) y clave SSH dedicada sin passphrase.
+- `/opt/finance/`: `docker-compose.yml`, `.env`, `backups/`.
 - `docker login ghcr.io` con PAT `read:packages` guardado en `~/.docker/config.json` del usuario `deploy`.
-- DNS: `A finance → IP`; Caddy obtiene y renueva el certificado automáticamente.
-- Compose: `db` (postgres:17-alpine, variables `POSTGRES_*`, volumen `pgdata`, healthcheck `pg_isready`, sin puertos publicados), `app` (imagen GHCR, `env_file`, `DATABASE_URL` construida por Compose, `depends_on: db: condition: service_healthy`, healthcheck propio contra `http://127.0.0.1:8000/healthz`), `caddy` (80/443, volúmenes `caddy_data`, `caddy_config`).
+- DNS: `A finance → 181.215.135.9` (o la IP vigente); el certificado se emite con `certbot --nginx -d finance.cristianjhl.com`.
+- **Nginx del host:** ya sirve `afrodita-joyeria.com`, `ec-shop.store`, `vault.cristianjhl.com` y `yookie.pe`. Se añade un site nuevo sin tocar los existentes:
+  - `deploy/nginx/finance.cristianjhl.com.conf` → `/etc/nginx/sites-available/`, symlink en `sites-enabled/`.
+  - `deploy/nginx/00-json-log.conf` → `/etc/nginx/conf.d/`.
+  - `deploy/nginx/security-headers.conf` → incluido solo en el server 443.
+  - Flujo: `nginx -t`, `systemctl reload nginx`, `certbot --nginx -d finance.cristianjhl.com`. Certbot crea el 443 y el redirect desde 80; después se añade el snippet de headers.
+  - El archivo del repo es la plantilla inicial. Tras emitir el certificado, la copia del servidor la gestiona certbot; no se recopia la plantilla encima sin revisar el diff.
+  - `proxy_pass http://127.0.0.1:8000;` con `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto` y `client_max_body_size 2m`.
+- Compose: `db` (postgres:17-alpine, variables `POSTGRES_*`, volumen `pgdata`, healthcheck `pg_isready`, sin puertos publicados) y `app` (imagen GHCR, `env_file`, `DATABASE_URL` construida por Compose, `depends_on: db: condition: service_healthy`, `ports: ["127.0.0.1:8000:8000"]`, healthcheck contra `http://127.0.0.1:8000/healthz`). No hay contenedor de proxy.
 - `compose.override.yml` para desarrollo: build local, bind mount del código, PostgreSQL en `127.0.0.1:5433`, Flask debug, `SESSION_COOKIE_SECURE=false`, y `deploy/init-test-db.sql` montado en `/docker-entrypoint-initdb.d/` para crear `finance_test` en el primer arranque.
 - Migraciones: `entrypoint.sh` ejecuta `alembic upgrade head` y luego `gunicorn --workers 1 --threads 8 --bind 0.0.0.0:8000 wsgi:app`. Una sola réplica: no hay carrera de migraciones.
+- El workflow de deploy **no** toca Nginx ni certbot: solo actualiza la imagen y el contenedor. Los cambios de Nginx son manuales y pasan por `nginx -t` antes de recargar.
 
 ## 15. Operación
 
 - **Backup:** `deploy/backup.sh` ejecuta `pg_dump` comprimido a `/opt/finance/backups/`, retención 14 días; cron diario 03:15 `America/Lima`.
 - **Restauración:** `gunzip -c archivo.sql.gz | docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'` (las variables las inyecta Compose en el contenedor).
 - **Rollback de imagen:** editar `APP_IMAGE` con el tag `sha-<anterior>`, `docker compose up -d app`. Las migraciones deben ser aditivas y retrocompatibles: revertir la imagen **no** revierte el esquema. El rollback por health check fallido es manual; si la migración fue destructiva, se restaura el backup previo antes de arrancar la versión anterior.
-- **Rotación de logs:** Docker `json-file` con `max-size: 10m`, `max-file: 3`; Caddy rota por tamaño.
+- **Rotación de logs:** Docker `json-file` con `max-size: 10m`, `max-file: 3`; `logrotate` del sistema rota los access logs de Nginx.
 
 ## 16. Criterios de aceptación
 
@@ -631,4 +642,4 @@ Cada fase termina en un estado verificable y tiene su propio plan:
 2. **Datos y categorías/budgets:** scaffold de Alembic (`alembic.ini`, `migrations/env.py`, baseline con las tablas `categories`, `budgets` y `movements`), modelos, repositorios y servicios de categorías y budgets, comandos CLI; se añade el job `migrations` a CI. Las filas virtuales ya pueden probarse; el servicio de movimientos llega en la fase 3 y hasta entonces los tests insertan movimientos con el repositorio o SQL directo.
 3. **Movimientos y dashboard:** modelos, repositorios y servicios de movimientos y dashboard, `Totals`, filtros y tests de dominio.
 4. **Web:** `deps.py`, auth + limiter, rutas, plantillas, HTMX, `app.js`, pipeline PostCSS, tests de rutas y de render.
-5. **Producción:** `Dockerfile` multi-stage, compose prod, `Caddyfile`, `entrypoint.sh`, GHCR, job `deploy`, backups y runbook del VPS.
+5. **Producción:** `Dockerfile` multi-stage, compose prod, site de Nginx + certbot, `entrypoint.sh`, GHCR, job `deploy`, backups y runbook del VPS.
