@@ -3,7 +3,7 @@
 **Fecha:** 2026-11-30
 **Estado:** aprobado para planificación (revisión 4, tres rondas de spec review incorporadas)
 **Repo:** `github.com/chernandezl0894/expense-tracker` (público)
-**Dominio:** `finance.cristianjhl.com`
+**Dominio:** `finance.cristhianjhl.com`
 
 ## 1. Objetivo
 
@@ -532,7 +532,7 @@ app:
 - Contraseña solo como hash scrypt de Werkzeug; nunca se loguea ni se devuelve.
 - Rate limit de login determinista: 1 worker, contador en memoria, 5 fallos/15 min por IP real; el 6.º intento responde 429. Reinicio del contenedor limpia contadores (documentado y aceptable para uso personal).
 - `ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`: Nginx es el único origen posible de la app, así que confiar en un salto es seguro. Sin esto, todas las IPs serían la del proxy.
-- Nginx del host (ya operativo con otros sitios) añade un `server` block para `finance.cristianjhl.com`; no se detiene ni se modifica ningún site existente. TLS con `certbot --nginx` y renovación por el timer del sistema.
+- Nginx del host (ya operativo con otros sitios) añade un `server` block para `finance.cristhianjhl.com`; no se detiene ni se modifica ningún site existente. TLS con `certbot --nginx` y renovación por el timer del sistema.
 - Headers en el server 443 de Nginx, vía `deploy/nginx/security-headers.conf`: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, CSP:
   `default-src 'self'; script-src 'self' https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`.
   `style-src 'unsafe-inline'` es una excepción deliberada: htmx inyecta un `<style>` para sus indicadores y no hay estilos controlados por el usuario; `script-src` permanece estricto y el CSS de la app es externo.
@@ -600,7 +600,7 @@ Detalles de `deploy`:
 - Permisos `contents: read`, `packages: write`; login a GHCR con `GITHUB_TOKEN`.
 - Build y push de `ghcr.io/chernandezl0894/expense-tracker:sha-<sha>` en el job `docker`; `deploy` reutiliza exactamente ese tag (mismo `github.sha`).
 - SSH al VPS con `VPS_SSH_KEY`, actualiza `APP_IMAGE` en `/opt/finance/.env`, `docker compose pull app`, `docker compose up -d --remove-orphans`, `docker image prune -f`.
-- Espera hasta 90 s a `https://finance.cristianjhl.com/healthz`; si no responde 200, el job falla y queda el tag anterior para rollback.
+- Espera hasta 90 s a `https://finance.cristhianjhl.com/healthz`; si no responde 200, el job falla y queda el tag anterior para rollback.
 - Concurrency del workflow: `group: ci-${{ github.ref }}` y `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`.
 
 Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH` (default `/opt/finance`).
@@ -610,13 +610,13 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 - Ubuntu con Docker Engine + Compose plugin; usuario `deploy` en el grupo `docker` (`usermod -aG docker deploy`) y clave SSH dedicada sin passphrase.
 - `/opt/finance/`: `docker-compose.yml`, `.env`, `backups/`.
 - `docker login ghcr.io` con PAT `read:packages` guardado en `~/.docker/config.json` del usuario `deploy`.
-- DNS: `A finance → 181.215.135.9` (o la IP vigente); el certificado se emite con `certbot --nginx -d finance.cristianjhl.com`.
+- DNS: `A finance → 181.215.135.9` (o la IP vigente); el certificado se emite con `certbot --nginx -d finance.cristhianjhl.com`.
 - **Nginx del host:** ya sirve `afrodita-joyeria.com`, `ec-shop.store`, `vault.cristianjhl.com` y `yookie.pe`. Se añade un site nuevo sin tocar los existentes:
-  - `deploy/nginx/finance.cristianjhl.com.conf` → `/etc/nginx/sites-available/`, symlink en `sites-enabled/`.
+  - `deploy/nginx/finance.cristhianjhl.com.conf` → `/etc/nginx/sites-available/`, symlink en `sites-enabled/`.
   - `deploy/nginx/00-json-log.conf` → `/etc/nginx/conf.d/`, con un `log_format finance_json` (nombre único para no colisionar con los sites existentes).
   - `deploy/nginx/security-headers.conf` → `/etc/nginx/snippets/finance-security-headers.conf`, incluido solo en el server 443.
   - El server block declara `access_log /var/log/nginx/finance.access.log finance_json;` (además de `error_log` propio) para que el log JSON de §12 quede realmente activo.
-  - Flujo: `nginx -t`, `systemctl reload nginx`, `certbot --nginx -d finance.cristianjhl.com`. Certbot crea el 443 y el redirect desde 80; después se añade el snippet de headers.
+  - Flujo: `nginx -t`, `systemctl reload nginx`, `certbot --nginx -d finance.cristhianjhl.com`. Certbot crea el 443 y el redirect desde 80; después se añade el snippet de headers.
   - El archivo del repo es la plantilla inicial. Tras emitir el certificado, la copia del servidor la gestiona certbot; no se recopia la plantilla encima sin revisar el diff.
   - `proxy_pass http://127.0.0.1:8000;` con `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto` y `client_max_body_size 2m`.
 - Compose: `db` (postgres:17-alpine, variables `POSTGRES_*`, volumen `pgdata`, healthcheck `pg_isready`, sin puertos publicados) y `app` (imagen GHCR, `env_file`, `DATABASE_URL` construida por Compose, `depends_on: db: condition: service_healthy`, `ports: ["127.0.0.1:8000:8000"]`, healthcheck contra `http://127.0.0.1:8000/healthz`). No hay contenedor de proxy.
@@ -643,7 +643,7 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 8. Crear o borrar un movimiento mientras se ve un mes pasado conserva ese mes y sus filtros en la respuesta.
 9. Las plantillas renderizadas no contienen `style=` ni `<script>` inline y la barra de budget usa `<progress>`; la comprobación manual de la consola del navegador no muestra violaciones de `script-src`.
 10. `ruff check`, `ruff format --check`, `pytest` contra PostgreSQL, `alembic check` y `npm run css:build` pasan en CI.
-11. Push a `main` publica la imagen en GHCR con el SHA validado y actualiza el VPS; `https://finance.cristianjhl.com` responde con TLS válido y `/healthz` en 200.
+11. Push a `main` publica la imagen en GHCR con el SHA validado y actualiza el VPS; `https://finance.cristhianjhl.com` responde con TLS válido y `/healthz` en 200.
 12. Los logs salen en JSON con `request_id`, `status` y `duration_ms`; `docker compose logs app` es parseable línea a línea.
 
 ## 17. Fases de implementación
