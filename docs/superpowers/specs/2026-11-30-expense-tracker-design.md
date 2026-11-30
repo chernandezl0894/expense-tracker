@@ -200,6 +200,7 @@ GROUP BY b.id, b.category_id, b.amount;
 - Se parsea desde string aceptando **exactamente un** separador decimal: `1234.56` o `1234,56`. Se rechazan los separadores de miles y los múltiples: `1,234.56`, `1.234.567`, `1,234,567`. Mensaje: "usa 1234.56".
 - Se exige `Decimal > 0`, máximo 14 dígitos totales y 2 decimales; nunca `float`.
 - Salida: `S/ 1,234.56` (PEN fija en v1).
+- Los formularios de edición precargan el decimal crudo (`1234.56`), nunca el resultado de `format_money()` (`S/ 1,234.56`), para que el parser lo acepte.
 
 ### Categorías
 
@@ -214,7 +215,7 @@ GROUP BY b.id, b.category_id, b.amount;
 |---|---|
 | `amount` | obligatorio, decimal > 0, ≤ 999,999,999,999.99 |
 | `occurred_on` | obligatorio, `YYYY-MM-DD`, entre 2000-01-01 y "hoy" (en `APP_TIMEZONE`) + 1 año |
-| `category_id` | UUID existente; se valida con la FK (SQLSTATE `23503` → `ValidationError` en el campo) |
+| `category_id` | UUID válido parseado en el servicio (malformado → `ValidationError`) y existente (FK `23503` → `ValidationError`); un `22P02` residual se mapea igual |
 | `note` | opcional, ≤ 500, recortada, vacía → `None` |
 | `period` | `YYYY-MM` en query o form; se guarda como día 1 |
 
@@ -254,9 +255,14 @@ Contrato de respuestas:
 | `23503` | `movement`, `budget` | `ValidationError("category_id", "la categoría no existe")` |
 | `23503` | `category_delete` | `ConflictError("la categoría está en uso")`; el servicio lo reemplaza con los conteos de `usage(id)` tras el rollback |
 | `23505` | cualquiera | `ConflictError` con mensaje según el índice |
+| `22P02` | `movement`, `budget` | `ValidationError("category_id", "identificador inválido")` |
 | otro | cualquiera | se relanza |
 
 **Todo servicio que capture `IntegrityError` ejecuta `db.session.rollback()` antes de lanzar el error de dominio**, para que el manejador pueda renderizar el formulario y consultar categorías sin una transacción abortada.
+
+Los servicios parsean los UUID con `uuid.UUID(raw)` antes de tocar la base: un `category_id` malformado produce `ValidationError("category_id", "identificador inválido")` y nunca llega a PostgreSQL. El mapeo de `22P02` queda como red de seguridad para filtros u otras rutas.
+
+**Semántica de no encontrado:** los repositorios `get(id)` devuelven `None`; los servicios `get`, `update` y `delete` lanzan `NotFoundError` cuando no existe. Las rutas traducen eso al contrato 404 de §8.
 
 ### `auth`
 
@@ -287,6 +293,10 @@ class BudgetForm:
     amount: str
 
 @dataclass(frozen=True)
+class BudgetUpdateForm:
+    amount: str
+
+@dataclass(frozen=True)
 class BudgetStatus:
     category_id: UUID
     category_name: str
@@ -299,9 +309,10 @@ class BudgetStatus:
     over_budget: bool
 ```
 
-- `BudgetService.list_for_period(month) -> list[BudgetStatus]`, `get(id)`, `set(BudgetForm) -> tuple[BudgetStatus, bool]`, `update(id, BudgetForm)`, `delete(id)`.
+- `BudgetService.list_for_period(month) -> list[BudgetStatus]`, `get(id)`, `set(BudgetForm) -> tuple[BudgetStatus, bool]`, `update(id, BudgetUpdateForm)`, `delete(id)`.
 - `BudgetRepository.status_for_period(period)` (persistidos + virtuales), `get(id)`, `upsert(category_id, period, amount) -> tuple[Budget, bool]`, `update(id, amount)`, `delete(id)`.
 - `set()` hace upsert por `(category_id, period)`; el booleano indica si fue creación y el servicio emite `budget.created` o `budget.updated` según corresponda. `delete` solo aplica a filas persistidas.
+- **`category_id` y `period` son inmutables al editar**: el formulario de edición los muestra como texto de solo lectura y `PUT /budgets/{id}` solo acepta `amount`. No existe ruta de conflicto por cambio de categoría/período; para mover un budget se borra y se crea otro.
 
 ### `movements`
 
@@ -329,7 +340,8 @@ class Totals:
     def balance(self) -> Decimal: ...
 ```
 
-- `MovementService.list(filters)`, `get(id)`, `create(MovementForm) -> Movement`, `update(id, MovementForm)`, `delete(id)`. El servicio parsea y valida el form; las rutas solo lo construyen con strings.
+- `MovementService.list(filters)`, `get(id)`, `create(MovementForm) -> Movement`, `update(id, MovementForm)`, `delete(id)`. El servicio parsea y valida el form (incluido `uuid.UUID(category_id)` y el `type` contra el enum); las rutas solo lo construyen con strings.
+- `MovementFilters` se construye con valores ya parseados; un `category_id` inválido en el query de `/movements` se trata como filtro ausente y se registra un warning, sin 500.
 - `MovementRepository.list(filters, limit: int = 200)` ordenado por `occurred_on DESC, created_at DESC`; `get(id)`, `create(...)`, `update(...)`, `delete(id)`, `totals(start, end) -> Totals`, `recent(limit) -> list[Movement]`.
 - `recent(8)` devuelve los últimos 8 movimientos **globales** (sin filtro de fecha, incluye fechas futuras), con el mismo orden; el dashboard los etiqueta "Últimos movimientos".
 - `MovementService.create/update/delete` valida, normaliza, traduce `IntegrityError`, hace `rollback()` si falla y confirma. Registra `movement.created|updated|deleted` con `movement_id` y `type`.
@@ -418,7 +430,8 @@ Cada página renderiza un slot con un formulario (vacío por defecto). `/new` **
 
 - `new`/`edit` usan `hx-target` al slot con `hx-swap="innerHTML"`.
 - Borrar usa `hx-delete` con `hx-target` al panel/tabla/lista y **`hx-swap="outerHTML"`**; el parcial de respuesta tiene la misma raíz (`#movements-panel`, `#budget-table`, `#category-list`), sin IDs duplicados.
-- **OOB de datos** (panel, tarjetas, tabla, lista, reset del form) solo viaja en respuestas exitosas. Los errores pueden llevar **únicamente** el OOB de toast. El parcial principal de un error siempre corresponde al target de la petición: formulario para create/update, listado/panel para delete (§Errores).
+- **OOB de datos** (panel, tarjetas, tabla, lista) solo viaja en respuestas exitosas. El formulario no se actualiza por OOB: es el contenido principal que se cambia en el slot. Los errores pueden llevar **únicamente** el OOB de toast. El parcial principal de un error siempre corresponde al target de la petición: formulario para create/update, listado/panel para delete (§Errores).
+- Los selects de `month`, `type` y `category_id` usan `hx-get` a la ruta de la página, `hx-target`/`hx-select` al wrapper, `hx-include="#movements-filters"`, `hx-trigger="change"` y `hx-push-url="true"`.
 - `#toast-root` vive directamente bajo `<body>`, fuera de todos los wrappers y paneles, para que un OOB de toast no se pierda cuando el target principal se reemplaza.
 
 ### Respuestas sin HTMX
@@ -435,7 +448,7 @@ El contenido principal de una respuesta de error debe ser el parcial que el targ
 |---|---|---|---|
 | Create/update (target = form slot) | `#...-form` con errores por campo | `#...-form` con banner y valores preservados | `error_toast` (target y formulario intactos) |
 | Delete (target = panel/tabla/lista) | no aplica | panel/tabla/lista + toast OOB | panel/tabla/lista + toast OOB |
-| Página GET | página 422 | página 409 | página 404 |
+| Página GET | — | página 409 | página 404 |
 
 | Error genérico | Status | Sin HTMX | Con HTMX |
 |---|---|---|---|
@@ -526,8 +539,6 @@ app:
 - Nginx publica 80/443 en el host. La app se publica solo en `127.0.0.1:8000` y PostgreSQL no publica puertos: ambos quedan fuera del alcance de internet.
 - Contenedor de la app como usuario no-root (uid 10001) y sin shell de sistema.
 - `debug=False` en producción; `SECRET_KEY` de producción distinto del local.
-- Contenedor de la app como usuario no-root (uid 10001) y sin shell de sistema.
-- `debug=False` en producción; `SECRET_KEY` de producción distinto del local.
 
 ## 12. Observabilidad
 
@@ -557,10 +568,10 @@ Casos mínimos:
 4. `Settings.from_env`: fail-fast con la lista de variables faltantes; `SESSION_COOKIE_SECURE` respetado.
 5. Categorías: duplicado case-insensitive (incluye el índice `lower`), `IntegrityError` 23505 traducido, rename, borrado bloqueado con uso, `rollback()` tras el 23503 y mensaje con los conteos de `usage(id)`.
 6. Budgets: upsert idempotente con `created` correcto; `spent` con gastos del mes; exclusión de ingresos/transactions; gastos de otro mes; excedido negativo; fila virtual por categoría con `over_budget=False` y `pct=None`.
-7. Movimientos: crear/editar/borrar actualiza totales; validaciones de monto, fecha, categoría inexistente (FK + rollback) y nota; orden del listado.
+7. Movimientos: crear/editar/borrar actualiza totales; validaciones de monto, fecha, `category_id` malformado → 422 y categoría inexistente (FK + rollback), y nota; orden del listado.
 8. Dashboard: ingresos, gastos, `balance = income - expense`, `debt_payments` informativo, fila sin presupuesto y "últimos movimientos" globales.
 9. Auth: login correcto/incorrecto, redirect sin sesión, CSRF ausente → 400, 5 fallos y **6.º → 429**, login exitoso limpia el limiter.
-10. Rutas HTMX: 422 deja el panel intacto y muestra errores en el slot (movimientos, budgets y categorías); 409 al borrar categoría en uso con toast y lista intacta; 409 al crear/renombrar categoría duplicada devuelve el formulario con banner y no el listado; 404 en edit/update devuelve toast y deja el target intacto; éxito con `HX-Trigger`; GET de página devuelve documento completo con el wrapper seleccionable; CSRF y 500 HTMX no vacían el target (retarget al toast).
+10. Rutas HTMX: 422 deja el panel intacto y muestra errores en el slot (movimientos, budgets y categorías); 409 al borrar categoría en uso con toast y lista intacta; 409 al crear/renombrar categoría duplicada devuelve el formulario con banner y no el listado; 404 en edit/update devuelve toast y deja el target intacto; 404 en delete devuelve el panel/lista + toast; éxito con `HX-Trigger`; GET de página devuelve documento completo con el wrapper seleccionable; CSRF y 500 HTMX no vacían el target (retarget al toast).
 11. Navegación de mes: cambiar mes actualiza tabla **y** tarjetas en la misma respuesta y conserva `type`/`category_id`; mes inválido → `HX-Redirect` en HTMX y 400 sin HTMX; mes ausente → mes actual en `APP_TIMEZONE`.
 12. Mutaciones con `view_*`: crear un movimiento viendo un mes pasado devuelve panel y tarjetas de ese mes; borrar con filtros conserva el filtro.
 13. Render: `/` y `/movements` incluyen `#summary-cards`; todas las páginas base incluyen `#toast-root` fuera de los wrappers; ninguna plantilla renderizada contiene `style=` ni `<script>` inline.
@@ -577,8 +588,8 @@ Un único workflow `.github/workflows/ci.yml` (push y pull_request) con jobs enc
 | Job | Qué hace |
 |---|---|
 | `lint` | Python 3.13, `pip install -e ".[dev]"`, `ruff check .`, `ruff format --check .` |
-| `test` | PostgreSQL 17, `TEST_DATABASE_URL=postgresql+psycopg://finance:finance@localhost:5432/finance_test`, `SESSION_COOKIE_SECURE=false`, `pytest --cov=app --cov-fail-under=80` |
-| `migrations` | PostgreSQL 17, `alembic upgrade head`, `alembic check`, `alembic downgrade base` |
+| `test` | PostgreSQL 17, `TEST_DATABASE_URL=postgresql+psycopg://finance:finance@localhost:5432/finance_test`, `SESSION_COOKIE_SECURE=false`, `SECRET_KEY=test-secret`, `APP_USERNAME=test`, `APP_PASSWORD_HASH=scrypt:32768:8:1$lkkcawF69INetzYk$e01db722c8e6e5ad3094b46ae64a9f3045c00b64f5a96ed9d43a7ca8db3bc8fcb9dae5ba3309ed2e7eac0aaac0d5d5c540e56cdc073d7e3a94f4b0b28fbb0018` (hash de `test`, solo CI), `pytest --cov=app --cov-fail-under=80` |
+| `migrations` | PostgreSQL 17, `DATABASE_URL=postgresql+psycopg://finance:finance@localhost:5432/finance`, `alembic upgrade head`, `alembic check`, `alembic downgrade base` |
 | `css` | Node 22, `npm ci`, `npm run css:build` |
 | `docker` | PR: `docker build` sin push. `main`: buildx + push a GHCR `sha-<sha>` y `latest` |
 | `deploy` | `needs: [lint, test, migrations, css, docker]`, solo en push a `main` |
@@ -602,8 +613,9 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 - DNS: `A finance → 181.215.135.9` (o la IP vigente); el certificado se emite con `certbot --nginx -d finance.cristianjhl.com`.
 - **Nginx del host:** ya sirve `afrodita-joyeria.com`, `ec-shop.store`, `vault.cristianjhl.com` y `yookie.pe`. Se añade un site nuevo sin tocar los existentes:
   - `deploy/nginx/finance.cristianjhl.com.conf` → `/etc/nginx/sites-available/`, symlink en `sites-enabled/`.
-  - `deploy/nginx/00-json-log.conf` → `/etc/nginx/conf.d/`.
-  - `deploy/nginx/security-headers.conf` → incluido solo en el server 443.
+  - `deploy/nginx/00-json-log.conf` → `/etc/nginx/conf.d/`, con un `log_format finance_json` (nombre único para no colisionar con los sites existentes).
+  - `deploy/nginx/security-headers.conf` → `/etc/nginx/snippets/finance-security-headers.conf`, incluido solo en el server 443.
+  - El server block declara `access_log /var/log/nginx/finance.access.log finance_json;` (además de `error_log` propio) para que el log JSON de §12 quede realmente activo.
   - Flujo: `nginx -t`, `systemctl reload nginx`, `certbot --nginx -d finance.cristianjhl.com`. Certbot crea el 443 y el redirect desde 80; después se añade el snippet de headers.
   - El archivo del repo es la plantilla inicial. Tras emitir el certificado, la copia del servidor la gestiona certbot; no se recopia la plantilla encima sin revisar el diff.
   - `proxy_pass http://127.0.0.1:8000;` con `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto` y `client_max_body_size 2m`.
@@ -614,7 +626,7 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 
 ## 15. Operación
 
-- **Backup:** `deploy/backup.sh` ejecuta `pg_dump` comprimido a `/opt/finance/backups/`, retención 14 días; cron diario 03:15 `America/Lima`.
+- **Backup:** `deploy/backup.sh` ejecuta `pg_dump` comprimido a `/opt/finance/backups/`, retención 14 días; cron diario 03:15 con `CRON_TZ=America/Lima` en el crontab (o el TZ del host, que ya es `America/Lima`).
 - **Restauración:** `gunzip -c archivo.sql.gz | docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'` (las variables las inyecta Compose en el contenedor).
 - **Rollback de imagen:** editar `APP_IMAGE` con el tag `sha-<anterior>`, `docker compose up -d app`. Las migraciones deben ser aditivas y retrocompatibles: revertir la imagen **no** revierte el esquema. El rollback por health check fallido es manual; si la migración fue destructiva, se restaura el backup previo antes de arrancar la versión anterior.
 - **Rotación de logs:** Docker `json-file` con `max-size: 10m`, `max-file: 3`; `logrotate` del sistema rota los access logs de Nginx.
@@ -639,7 +651,7 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 Cada fase termina en un estado verificable y tiene su propio plan:
 
 1. **Fundaciones (sin dominio):** repo hygiene (`.gitignore`, `.dockerignore`), `pyproject.toml`, `ruff`, `pre-commit`, `config.py`, `logging.py`, `extensions.py`, `shared` (`uuid7`, dinero, periodos, errores) y sus tests; `ci.yml` con `lint` y `test` únicamente.
-2. **Datos y categorías/budgets:** scaffold de Alembic (`alembic.ini`, `migrations/env.py`, baseline con las tablas `categories`, `budgets` y `movements`), modelos, repositorios y servicios de categorías y budgets, comandos CLI; se añade el job `migrations` a CI. Las filas virtuales ya pueden probarse; el servicio de movimientos llega en la fase 3 y hasta entonces los tests insertan movimientos con el repositorio o SQL directo.
-3. **Movimientos y dashboard:** modelos, repositorios y servicios de movimientos y dashboard, `Totals`, filtros y tests de dominio.
-4. **Web:** `deps.py`, auth + limiter, rutas, plantillas, HTMX, `app.js`, pipeline PostCSS, tests de rutas y de render.
-5. **Producción:** `Dockerfile` multi-stage, compose prod, site de Nginx + certbot, `entrypoint.sh`, GHCR, job `deploy`, backups y runbook del VPS.
+2. **Datos y categorías/budgets:** scaffold de Alembic (`alembic.ini`, `migrations/env.py`, baseline con las tablas `categories`, `budgets` y `movements`), **modelos de las tres tablas** (el modelo `Movement` es solo metadata en esta fase), repositorios y servicios de categorías y budgets, comandos CLI; se añade el job `migrations` a CI. Las filas virtuales se prueban insertando movimientos con SQL directo; el repositorio y servicio de movimientos llegan en la fase 3.
+3. **Movimientos y dashboard:** repositorios y servicios de movimientos y dashboard, `Totals`, filtros y tests de dominio.
+4. **Web:** `deps.py`, auth + limiter, rutas, plantillas, HTMX, `app.js`, pipeline PostCSS, tests de rutas y de render; se añade el job `css` a CI.
+5. **Producción:** `Dockerfile` multi-stage, compose prod, site de Nginx + certbot, `entrypoint.sh`, GHCR, jobs `docker` y `deploy`, backups y runbook del VPS.
