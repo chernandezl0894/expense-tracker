@@ -1,7 +1,7 @@
 # Expense Tracker — Diseño técnico
 
 **Fecha:** 2026-11-30
-**Estado:** aprobado para planificación (revisión 3, dos rondas de spec review incorporadas)
+**Estado:** aprobado para planificación (revisión 4, tres rondas de spec review incorporadas)
 **Repo:** `github.com/chernandezl0894/expense-tracker` (público)
 **Dominio:** `finance.cristianjhl.com`
 
@@ -60,8 +60,8 @@ routes  →  service  →  repository  →  SQLAlchemy
 templates   shared (errores, dinero, periodos, ids)
 ```
 
-- `routes` solo conoce HTTP: parsea formularios/query, llama a servicios, elige template o parcial y status code. **Una ruta puede componer varios servicios** para renderizar una página (por ejemplo, movimientos + categorías para el select); lo que no puede es hablar con un repositorio directamente.
-- `service` ejecuta el caso de uso, valida reglas y **confirma la transacción**. Nunca recibe `request` y **nunca importa el service de otro módulo**. La existencia de una categoría se valida con la FK de la base, no con una llamada al módulo `categories`; los `IntegrityError` se traducen en errores de dominio (§7).
+- `routes` solo conoce HTTP: parsea formularios/query, llama a servicios, elige template o parcial y status code. **Una ruta puede componer varios servicios** para renderizar una página (por ejemplo, movimientos + dashboard + categorías); lo que no puede es hablar con un repositorio directamente.
+- `service` ejecuta el caso de uso, valida reglas y **confirma la transacción**. Nunca recibe `request` y **nunca importa el service de otro módulo**. La existencia de una categoría se valida con la FK; los `IntegrityError` se traducen en errores de dominio (§7).
 - `repository` encapsula consultas; no valida reglas ni hace `commit`.
 - `dashboard` es de solo lectura y compone los repositorios de `movements` y `budgets`; no tiene repositorio propio ni duplica SQL.
 - `shared` no importa módulos de dominio.
@@ -84,7 +84,7 @@ expense-tracker/
 │  ├─ movements/           # ídem
 │  ├─ dashboard/           # routes.py, service.py
 │  ├─ shared/              # ids.py, money.py, periods.py, errors.py, http.py
-│  ├─ templates/
+│  ├─ templates/           # base, páginas, partials, errors/
 │  └─ static/
 ├─ assets/css/             # fuente PostCSS
 ├─ migrations/             # Alembic (env.py, versions/)
@@ -191,8 +191,9 @@ GROUP BY b.id, b.category_id, b.amount;
 ```
 
 - `spent` y `remaining` nunca se guardan: se derivan en cada lectura. Editar o borrar un movimiento actualiza todo sin descuadres.
-- Un gasto en una categoría sin budget genera una **fila virtual por categoría**: `budget_id = NULL`, `amount = NULL`, `remaining = NULL`, `pct = NULL`, `is_virtual = true`, `over_budget = false`. Es de solo lectura, sin acciones de edición/borrado, y la barra se reemplaza por el badge "Sin presupuesto" y `—`.
-- Las filas virtuales se obtienen con una segunda consulta: categorías con `SUM(expense)` del mes > 0 y sin fila en `budgets` para ese `period`. El servicio concatena y ordena por nombre de categoría.
+- **`BudgetRepository.status_for_period(period)` es el único dueño de las filas**: devuelve los budgets persistidos **y** las filas virtuales, ordenados por nombre de categoría. Las filas virtuales salen de una segunda consulta (categorías con `SUM(expense) > 0` y sin budget en ese mes) y se fusionan dentro del repositorio. Ni `BudgetService` ni `DashboardService` vuelven a concatenar.
+- Fila virtual por categoría: `budget_id = NULL`, `amount = NULL`, `remaining = NULL`, `pct = NULL`, `is_virtual = true`, `over_budget = false`. Es de solo lectura, sin acciones de edición/borrado; la barra se reemplaza por `—` y el badge "Sin presupuesto".
+- `pct` en filas persistidas: `int((spent / amount * 100).quantize(Decimal("1")))`, puede superar 100. `over_budget = remaining is not None and remaining < 0`.
 
 ### Dinero
 
@@ -205,7 +206,7 @@ GROUP BY b.id, b.category_id, b.amount;
 - Nombre obligatorio, 1–80 caracteres, recortado. Unicidad case-insensitive vía índice sobre `lower(name)`.
 - No se puede borrar una categoría con movimientos o budgets: `ConflictError` que indica cuántos registros la usan.
 - Los tipos no restringen categorías: una categoría puede usarse para cualquier movimiento.
-- La carrera entre dos altas con el mismo nombre se resuelve capturando `IntegrityError` con SQLSTATE `23505` sobre `uq_categories_name_lower` y traduciéndola a `ConflictError`; el pre-chequeo del servicio es solo para el mensaje amable.
+- La carrera entre dos altas con el mismo nombre se resuelve capturando `IntegrityError` SQLSTATE `23505` sobre `uq_categories_name_lower` y traduciéndola a `ConflictError`. En `delete`, un `23503` por `RESTRICT` también es `ConflictError` ("categoría en uso"), no un error de validación de campo.
 
 ### Validaciones de formulario
 
@@ -230,33 +231,55 @@ periods.month_range(day: date) -> tuple[date, date]
 periods.current_month(tz: ZoneInfo) -> date
 errors.DomainError(message: str, field: str | None = None)
 errors.ValidationError / ConflictError / NotFoundError
-errors.translate_integrity_error(exc: IntegrityError) -> DomainError
+errors.translate_integrity_error(exc: IntegrityError, *, context: str) -> DomainError
+
 http.login_required(view)
 http.is_htmx() -> bool
 http.toast_response(html: str, message: str, level: str = "success", status: int = 200) -> Response
-http.error_fragment(message: str, status: int) -> Response   # parcial de toast + X-Error-Fragment
+http.error_toast(message: str, status: int) -> Response
+http.error_with_partial(main_html: str, message: str, status: int) -> Response
 ```
 
-`toast_response` devuelve `html` y añade `HX-Trigger: {"toast": {"message": ..., "level": ...}}` para éxitos. Los errores de fragmento devuelven un parcial de toast con `hx-swap-oob` y el header `X-Error-Fragment: 1`; no dependen de que htmx procese headers en 4xx/5xx.
+Contrato de respuestas:
 
-`translate_integrity_error` lee `exc.orig.sqlstate`: `23503` → `ValidationError("category_id", "la categoría no existe")`; `23505` → `ConflictError` con mensaje según el índice; cualquier otro → se relanza.
+- `toast_response`: éxito. Devuelve `html` como contenido principal y añade `HX-Trigger` con el toast.
+- `error_toast`: errores sin contenido principal útil (CSRF, 500). Devuelve el toast como contenido principal y fuerza `HX-Retarget: #toast-root` + `HX-Reswap: innerHTML` + `X-Error-Fragment: 1`. El target original de la petición no se toca.
+- `error_with_partial`: errores con parcial principal (409, 404). Devuelve el parcial afectado como contenido principal + toast OOB + `X-Error-Fragment: 1`, sin retarget, para que el target se reemplace.
+- 422 no usa toast: devuelve el formulario con errores inline + `X-Error-Fragment: 1`.
+
+`translate_integrity_error` lee `exc.orig.sqlstate` y el `context`:
+
+| SQLSTATE | context | Resultado |
+|---|---|---|
+| `23503` | `movement`, `budget` | `ValidationError("category_id", "la categoría no existe")` |
+| `23503` | `category_delete` | `ConflictError("la categoría está en uso")` |
+| `23505` | cualquiera | `ConflictError` con mensaje según el índice |
+| otro | cualquiera | se relanza |
+
+**Todo servicio que capture `IntegrityError` ejecuta `db.session.rollback()` antes de lanzar el error de dominio**, para que el manejador pueda renderizar el formulario y consultar categorías sin una transacción abortada.
 
 ### `auth`
 
 - `AuthService.authenticate(username, password) -> bool`: usuario con `hmac.compare_digest`, contraseña con `check_password_hash`.
-- `LoginRateLimiter` (`auth/rate_limit.py`): `allow(ip) -> bool`, `record_failure(ip)`, `reset(ip)`, `clear()`. Ventana deslizante de 15 minutos con `dict[str, deque[float]]` y `threading.Lock`. 5 fallos permitidos; el **6.º intento** dentro de la ventana responde 429 con `Retry-After`.
+- `LoginRateLimiter` (`auth/rate_limit.py`): `allow(ip) -> bool`, `record_failure(ip)`, `reset(ip)`, `clear()`. Ventana deslizante de 15 minutos con `dict[str, deque[float]]` y `threading.Lock`. 5 fallos permitidos; el **6.º intento** dentro de la ventana responde 429 con `Retry-After`. Un login exitoso llama `reset(ip)`.
 - El limiter es un objeto único por app, en `app.extensions["login_rate_limiter"]`; los tests lo limpian en una fixture autouse.
 - La IP real llega por `ProxyFix(x_for=1, x_proto=1, x_host=1)` porque solo Caddy puede alcanzar la app (§11).
 
 ### `categories`
 
-- `CategoryService.list_all()`, `get(id)`, `create(name)`, `rename(id, name)`, `delete(id)`.
+- `CategoryService.list_all()`, `get(id)`, `create(CategoryForm)`, `rename(id, CategoryForm)`, `delete(id)`.
 - `CategoryRepository.list_all()`, `get(id)`, `get_by_name(name)`, `create(name)`, `rename(id, name)`, `delete(id)`, `usage(id) -> tuple[int, int]` (movimientos, budgets).
 - `flask seed-categories` inserta de forma idempotente: Alimentación, Transporte, Vivienda, Servicios, Ocio, Salud, Educación, Salario, Tarjetas.
 
 ### `budgets`
 
 ```python
+@dataclass(frozen=True)
+class BudgetForm:
+    category_id: str
+    period: str
+    amount: str
+
 @dataclass(frozen=True)
 class BudgetStatus:
     category_id: UUID
@@ -265,18 +288,26 @@ class BudgetStatus:
     budget_id: UUID | None
     amount: Decimal | None
     remaining: Decimal | None
-    pct: int | None          # 0..∞, redondeado; None en filas virtuales
+    pct: int | None
     is_virtual: bool
-    over_budget: bool        # False si amount es None
+    over_budget: bool
 ```
 
-- `BudgetService.list_for_period(month) -> list[BudgetStatus]`, `get(id)`, `set(category_id, month, amount)`, `update(id, amount)`, `delete(id)`.
-- `BudgetRepository.status_for_period(period)`, `get(id)`, `upsert(category_id, period, amount)`, `update(id, amount)`, `delete(id)`.
-- `set()` hace upsert por `(category_id, period)`; `delete` solo aplica a filas persistidas.
+- `BudgetService.list_for_period(month) -> list[BudgetStatus]`, `get(id)`, `set(BudgetForm) -> tuple[BudgetStatus, bool]`, `update(id, BudgetForm)`, `delete(id)`.
+- `BudgetRepository.status_for_period(period)` (persistidos + virtuales), `get(id)`, `upsert(category_id, period, amount) -> tuple[Budget, bool]`, `update(id, amount)`, `delete(id)`.
+- `set()` hace upsert por `(category_id, period)`; el booleano indica si fue creación y el servicio emite `budget.created` o `budget.updated` según corresponda. `delete` solo aplica a filas persistidas.
 
 ### `movements`
 
 ```python
+@dataclass(frozen=True)
+class MovementForm:
+    type: str
+    amount: str
+    occurred_on: str
+    category_id: str
+    note: str
+
 @dataclass(frozen=True)
 class MovementFilters:
     month: date
@@ -292,14 +323,15 @@ class Totals:
     def balance(self) -> Decimal: ...
 ```
 
-- `MovementService.list(filters)`, `get(id)`, `create(data)`, `update(id, data)`, `delete(id)`.
-- `MovementRepository.list(filters, limit: int = 200)`, `get(id)`, `create(...)`, `update(...)`, `delete(id)`, `totals(start, end) -> Totals`, `recent(limit) -> list[Movement]`.
-- `recent(8)` devuelve los últimos 8 movimientos **globales**, no del mes; el dashboard los etiqueta "Últimos movimientos".
-- `MovementService.create/update/delete` valida, normaliza, traduce `IntegrityError` y confirma. Registra `movement.created|updated|deleted` con `movement_id` y `type`.
+- `MovementService.list(filters)`, `get(id)`, `create(MovementForm) -> Movement`, `update(id, MovementForm)`, `delete(id)`. El servicio parsea y valida el form; las rutas solo lo construyen con strings.
+- `MovementRepository.list(filters, limit: int = 200)` ordenado por `occurred_on DESC, created_at DESC`; `get(id)`, `create(...)`, `update(...)`, `delete(id)`, `totals(start, end) -> Totals`, `recent(limit) -> list[Movement]`.
+- `recent(8)` devuelve los últimos 8 movimientos **globales** (sin filtro de fecha, incluye fechas futuras), con el mismo orden; el dashboard los etiqueta "Últimos movimientos".
+- `MovementService.create/update/delete` valida, normaliza, traduce `IntegrityError`, hace `rollback()` si falla y confirma. Registra `movement.created|updated|deleted` con `movement_id` y `type`.
 
 ### `dashboard`
 
-- `DashboardService.summary(month) -> MonthSummary` compone `MovementRepository.totals()`, `BudgetRepository.status_for_period()` y `MovementRepository.recent(8)`.
+- `DashboardService.cards(month) -> Totals` usa `MovementRepository.totals()`.
+- `DashboardService.summary(month) -> MonthSummary` combina `cards(month)`, `BudgetRepository.status_for_period()` y `MovementRepository.recent(8)`.
 - `MonthSummary`: `income`, `expense`, `balance`, `debt_payments`, `budgets: list[BudgetStatus]`, `recent: list[Movement]`.
 
 ## 8. Rutas y contrato HTMX
@@ -311,26 +343,42 @@ class Totals:
 | POST | `/logout` | redirect 303 a `/login` |
 | GET | `/` | página completa del dashboard, `?month=YYYY-MM` |
 | GET | `/movements` | página completa, filtros `month`, `type`, `category_id` |
-| GET | `/movements/new` | parcial `movement-form` vacío |
+| GET | `/movements/new` | parcial `movement-form` vacío (reset) |
 | GET | `/movements/{id}/edit` | parcial `movement-form` precargado |
-| POST | `/movements` | parcial `movement-form` vacío + OOB `movements-panel` + OOB `summary-cards` |
+| POST | `/movements` | éxito: form vacío + OOB `movements-panel` + OOB `summary-cards` |
 | PUT | `/movements/{id}` | igual que POST |
 | DELETE | `/movements/{id}` | parcial `movements-panel` + OOB `summary-cards` |
 | GET | `/budgets` | página completa, `?month=YYYY-MM` |
 | GET | `/budgets/new` | parcial `budget-form` vacío |
 | GET | `/budgets/{id}/edit` | parcial `budget-form` precargado |
-| POST | `/budgets` | parcial `budget-form` vacío + OOB `budget-table` |
+| POST | `/budgets` | form vacío + OOB `budget-table` |
 | PUT | `/budgets/{id}` | igual que POST |
 | DELETE | `/budgets/{id}` | parcial `budget-table` |
 | GET | `/categories` | página completa |
 | GET | `/categories/new` | parcial `category-form` vacío |
 | GET | `/categories/{id}/edit` | parcial `category-form` precargado |
-| POST | `/categories` | parcial `category-form` vacío + OOB `category-list` |
+| POST | `/categories` | form vacío + OOB `category-list` |
 | PUT | `/categories/{id}` | igual que POST |
 | DELETE | `/categories/{id}` | parcial `category-list` |
 | GET | `/healthz` | `{"status":"ok","db":"ok"}` o 503 |
 
 Sin `month`, `/`, `/movements` y `/budgets` usan el mes actual en `APP_TIMEZONE`. Un `month` inválido en una petición HTMX responde `HX-Redirect` a la misma ruta con el mes actual; sin HTMX responde 400 con página de error. `/login` y `/healthz` son las únicas rutas exentas de `login_required`.
+
+### Estado de vista en mutaciones
+
+Las respuestas de mutación re-renderizan el panel y las tarjetas, así que necesitan el mes y los filtros que se estaban viendo. Se transportan en campos ocultos y `hx-vals`, **con nombres propios** para no chocar con los campos del movimiento:
+
+| Página | Filtros de URL | Estado oculto en formularios/botones |
+|---|---|---|
+| Movimientos | `month`, `type`, `category_id` | `view_month`, `view_type`, `view_category_id` |
+| Budgets | `month` | `view_month` |
+| Categorías | — | — |
+
+- Las rutas de mutación leen `view_*` con `request.values`; si faltan o son inválidos, usan el mes actual y sin filtros.
+- Las tarjetas OOB se generan con `DashboardService.cards(view_month)`; el panel con `MovementService.list(MovementFilters(view_month, view_type, view_category_id))`.
+- `GET /movements/new` y `/{id}/edit` reciben `view_*` por query y los devuelven como campos ocultos; "Cancelar" apunta a `/movements/new` con los mismos valores.
+- `GET /budgets/new?month=YYYY-MM` precarga el período y conserva `view_month`; "Cancelar" apunta a `/budgets/new?month=<view_month>`.
+- Los botones de borrado envían `hx-vals` con los `view_*` correspondientes.
 
 ### Navegación y filtros (GET)
 
@@ -345,40 +393,46 @@ Las páginas siempre devuelven el documento completo (URLs compartibles). La nav
         hx-push-url="true">
 ```
 
-- `/` usa el wrapper `#dashboard-content` (tarjetas + budgets + recientes).
+- `/` usa `#dashboard-content` (tarjetas + budgets + recientes).
 - `/movements` usa `#movements-content` (tarjetas + slot de formulario + panel).
 - `/budgets` usa `#budgets-content` (slot de formulario + tabla).
 
-### Formularios
+### Formularios y swaps
 
-Cada página tiene un slot de formulario que siempre contiene un formulario (vacío por defecto). Los GET `new`/`edit` solo lo rellenan; no hay parcial vacío ni ruta de cierre.
+Cada página renderiza un slot con un formulario (vacío por defecto). `/new` **es** el endpoint de reset/forma vacía: no existe una ruta separada de cierre.
 
-| Módulo | Slot | Crear/editar (`hx-target`) | Éxito | Error 422 |
-|---|---|---|---|---|
-| Movimientos | `#movement-form-slot` | POST `/movements`, PUT `/movements/{id}` → slot | formulario vacío + OOB panel/cards | formulario con errores en el slot |
-| Budgets | `#budget-form-slot` | POST `/budgets`, PUT `/budgets/{id}` → slot | formulario vacío + OOB tabla | formulario con errores en el slot |
-| Categorías | `#category-form-slot` | POST `/categories`, PUT `/categories/{id}` → slot | formulario vacío + OOB lista | formulario con errores en el slot |
+| Módulo | Slot | Crear/editar | Swap |
+|---|---|---|---|
+| Movimientos | `#movement-form-slot` | POST `/movements`, PUT `/movements/{id}` | `innerHTML` sobre el slot; respuesta con raíz `#movement-form` |
+| Budgets | `#budget-form-slot` | POST `/budgets`, PUT `/budgets/{id}` | `innerHTML` sobre el slot; raíz `#budget-form` |
+| Categorías | `#category-form-slot` | POST `/categories`, PUT `/categories/{id}` | `innerHTML` sobre el slot; raíz `#category-form` |
 
-- Editar abre el formulario en el slot (no inline en la fila); "Cancelar" es `hx-get` a `.../new`.
-- Borrar usa `hx-delete` con `hx-target` al panel/tabla/lista y `hx-confirm`.
-- Como el 422 reemplaza **solo el slot**, el listado nunca se pisa con un formulario. Los OOB solo viajan en respuestas exitosas.
-- `/` y `/movements` incluyen `#summary-cards`; `/budgets` no, porque mutar un budget no cambia ingresos/gastos/balance.
+- `new`/`edit` usan `hx-target` al slot con `hx-swap="innerHTML"`.
+- Borrar usa `hx-delete` con `hx-target` al panel/tabla/lista y **`hx-swap="outerHTML"`**; el parcial de respuesta tiene la misma raíz (`#movements-panel`, `#budget-table`, `#category-list`), sin IDs duplicados.
+- **OOB de datos** (panel, tarjetas, tabla, lista, reset del form) solo viaja en respuestas exitosas. Los errores pueden llevar **únicamente** el OOB de toast; el parcial principal de un 409/404 es el listado afectado.
+- `#toast-root` vive directamente bajo `<body>`, fuera de todos los wrappers y paneles, para que un OOB de toast no se pierda cuando el target principal se reemplaza.
+
+### Respuestas sin HTMX
+
+- Las mutaciones sin HTMX (formulario clásico) responden **303** a la URL de la página con el estado de vista en query; un 422 renderiza la página completa con errores en el formulario.
+- Las rutas de página sin HTMX devuelven documento completo; los errores devuelven `errors/400.html`, `404.html`, `409.html` o `500.html`.
+- Los borrados solo se ofrecen como botones `hx-delete`; una petición DELETE directa sin HTMX también responde 303 tras borrar.
 
 ### Errores
 
 | Error | Status | Sin HTMX | Con HTMX |
 |---|---|---|---|
-| `ValidationError` | 422 | formulario/página con errores | parcial del slot con errores + `X-Error-Fragment: 1` |
-| `ConflictError` | 409 | página de error con mensaje | parcial afectado + toast OOB + `X-Error-Fragment: 1` |
+| `ValidationError` | 422 | página completa con errores | parcial del slot con errores + `X-Error-Fragment: 1` |
+| `ConflictError` | 409 | página 409 | parcial afectado + toast OOB + `X-Error-Fragment: 1` |
 | `NotFoundError` | 404 | página 404 | parcial afectado + toast OOB + `X-Error-Fragment: 1` |
-| `CSRFError` | 400 | página 400 | toast OOB + `X-Error-Fragment: 1` |
+| `CSRFError` | 400 | página 400 | `error_toast` (retarget a `#toast-root`) |
 | Rate limit login | 429 | página de login con mensaje y `Retry-After` | no aplica (login es full page) |
-| Excepción no controlada | 500 | `errors/500.html` con `request_id` | toast OOB genérico + `X-Error-Fragment: 1` |
+| Excepción no controlada | 500 | `errors/500.html` con `request_id` | `error_toast` genérico (retarget a `#toast-root`) |
 
-`app/static/js/app.js` escucha `htmx:beforeSwap` y solo permite el swap de respuestas de error cuando existe el header `X-Error-Fragment` y el status está en `{400, 404, 409, 422, 500}`. Así una página de error (sin ese header) nunca se inyecta en un panel.
+`app.js` escucha `htmx:beforeSwap` y permite el swap de respuestas de error solo cuando existe `X-Error-Fragment` y el status está en `{400, 404, 409, 422, 500}`. Los casos de `error_toast` reemplazan únicamente `#toast-root` y dejan intacto el target original; los de `error_with_partial` reemplazan el listado afectado y añaden el toast OOB.
 
 - Sin sesión: `login_required` redirige a `/login`; si es HTMX, responde `HX-Redirect`.
-- IDs estables: `dashboard-content`, `summary-cards`, `movements-content`, `movement-form-slot`, `movement-form`, `movements-panel`, `budgets-content`, `budget-form-slot`, `budget-table`, `category-form-slot`, `category-list`, `toast-root`.
+- IDs estables: `dashboard-content`, `summary-cards`, `movements-content`, `movement-form-slot`, `movement-form`, `movements-panel`, `budgets-content`, `budget-form-slot`, `budget-form`, `budget-table`, `category-form-slot`, `category-form`, `category-list`, `toast-root`.
 - Todas las páginas base incluyen `#toast-root`; los parciales de error OOB dependen de ese target y hay tests que lo verifican.
 
 ## 9. UI y pipeline CSS
@@ -438,14 +492,14 @@ app:
     DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
 ```
 
-`POSTGRES_PASSWORD` debe ser alfanumérico (32 caracteres) para no necesitar URL-encoding. `.env.example` documenta ambas rutas: `DATABASE_URL` apuntando a `localhost:5433` para correr Flask directo en la máquina, y `POSTGRES_*` para Compose. El hash se genera con `python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('TU_CLAVE'))"`.
+`POSTGRES_PASSWORD` debe ser alfanumérico (32 caracteres) para no necesitar URL-encoding. `.env.example` documenta ambas rutas: `DATABASE_URL` apuntando a `localhost:5433` para correr Flask directo, `POSTGRES_*` para Compose y `SESSION_COOKIE_SECURE=false` para HTTP local. `.env` está en `.gitignore` desde el primer commit. El hash se genera con `python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('TU_CLAVE'))"`.
 
 `tzdata` (PyPI) está en las dependencias de runtime para que `ZoneInfo("America/Lima")` funcione en `python:3.13-slim`.
 
 ## 11. Seguridad
 
 - Cookie de sesión `HttpOnly`, `Secure` (configurable en local), `SameSite=Lax`, expiración 14 días.
-- CSRF global con Flask-WTF en POST/PUT/DELETE; token en header `X-CSRFToken` vía `hx-headers` y campo oculto en formularios sin JS.
+- CSRF global con Flask-WTF en POST/PUT/DELETE; token en header `X-CSRFToken` vía `hx-headers` y campo oculto en formularios.
 - Contraseña solo como hash scrypt de Werkzeug; nunca se loguea ni se devuelve.
 - Rate limit de login determinista: 1 worker, contador en memoria, 5 fallos/15 min por IP real; el 6.º intento responde 429. Reinicio del contenedor limpia contadores (documentado y aceptable para uso personal).
 - `ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)`: Caddy es el único origen posible de la app, así que confiar en un salto es seguro. Sin esto, todas las IPs serían la del proxy.
@@ -469,28 +523,31 @@ app:
 
 `pytest` + `pytest-cov` **contra PostgreSQL 17**, el mismo motor de producción. No se usa SQLite: así se validan UUID nativos, `NUMERIC` exacto, FKs `RESTRICT`, CHECKs y el índice funcional `lower(name)`.
 
-- `TEST_DATABASE_URL` apunta a `finance_test` (local: contenedor `db`; CI: servicio de PostgreSQL).
+- `TEST_DATABASE_URL` apunta a `finance_test` (local: contenedor `db`; CI: servicio de PostgreSQL con esa variable explícita).
 - Una fixture de sesión ejecuta `Base.metadata.create_all`.
 - Aislamiento: antes de cada test `TRUNCATE movements, budgets, categories CASCADE` y, en una fixture autouse, `login_rate_limiter.clear()`.
 - Migraciones: en CI se corre `alembic upgrade head`, `alembic check` (sin drift entre modelos y migraciones) y `alembic downgrade base` sobre una base vacía.
+- CI usa `pytest --cov=app --cov-fail-under=80`.
 
 Casos mínimos:
 
 1. `uuid7`: versión 7, variante RFC 4122, orden estricto con `ts_ms` inyectado.
 2. `parse_amount`: coma, punto, ambos separadores, separadores repetidos, cero, negativos, > 2 decimales, no numérico.
 3. `parse_month`/`month_range`: diciembre → enero, mes inválido.
-4. Categorías: duplicado case-insensitive (incluye el índice `lower`), `IntegrityError` 23505 traducido, rename, borrado bloqueado con uso.
-5. Budgets: upsert idempotente; `spent` con gastos del mes; exclusión de ingresos/transactions; gastos de otro mes; excedido negativo; fila virtual por categoría con `over_budget=False`.
-6. Movimientos: crear/editar/borrar actualiza totales; validaciones de monto, fecha, categoría inexistente (FK) y nota.
-7. Dashboard: ingresos, gastos, `balance = income - expense`, `debt_payments` informativo, fila sin presupuesto y "últimos movimientos" globales.
-8. Auth: login correcto/incorrecto, redirect sin sesión, CSRF ausente → 400, 5 fallos y **6.º → 429**.
-9. Rutas HTMX: 422 deja el panel intacto y muestra errores en el slot; 409 al borrar categoría en uso con toast; 404; éxito con `HX-Trigger`; GET de página devuelve documento completo con el wrapper seleccionable.
-10. Navegación de mes: cambiar mes actualiza tabla **y** tarjetas en la misma respuesta.
-11. Render: `/` y `/movements` incluyen `#summary-cards`; todas las páginas base incluyen `#toast-root`.
-12. `/healthz` 200 con base disponible y 503 si falla la conexión.
-13. CRUD de rutas para categorías, budgets y movimientos (no solo servicios).
+4. `Settings.from_env`: fail-fast con la lista de variables faltantes; `SESSION_COOKIE_SECURE` respetado.
+5. Categorías: duplicado case-insensitive (incluye el índice `lower`), `IntegrityError` 23505 traducido, rename, borrado bloqueado con uso y `rollback()` tras el 23503.
+6. Budgets: upsert idempotente con `created` correcto; `spent` con gastos del mes; exclusión de ingresos/transactions; gastos de otro mes; excedido negativo; fila virtual por categoría con `over_budget=False` y `pct=None`.
+7. Movimientos: crear/editar/borrar actualiza totales; validaciones de monto, fecha, categoría inexistente (FK + rollback) y nota; orden del listado.
+8. Dashboard: ingresos, gastos, `balance = income - expense`, `debt_payments` informativo, fila sin presupuesto y "últimos movimientos" globales.
+9. Auth: login correcto/incorrecto, redirect sin sesión, CSRF ausente → 400, 5 fallos y **6.º → 429**, login exitoso limpia el limiter.
+10. Rutas HTMX: 422 deja el panel intacto y muestra errores en el slot (movimientos, budgets y categorías); 409 al borrar categoría en uso con toast y lista intacta; 404; éxito con `HX-Trigger`; GET de página devuelve documento completo con el wrapper seleccionable; CSRF y 500 HTMX no vacían el target (retarget al toast).
+11. Navegación de mes: cambiar mes actualiza tabla **y** tarjetas en la misma respuesta; mes inválido → `HX-Redirect` en HTMX y 400 sin HTMX; mes ausente → mes actual en `APP_TIMEZONE`.
+12. Mutaciones con `view_*`: crear un movimiento viendo un mes pasado devuelve panel y tarjetas de ese mes; borrar con filtros conserva el filtro.
+13. Render: `/` y `/movements` incluyen `#summary-cards`; todas las páginas base incluyen `#toast-root` fuera de los wrappers.
+14. `/healthz` 200 con base disponible y 503 si falla la conexión.
+15. CRUD de rutas para categorías, budgets y movimientos, incluyendo redirección 303 sin HTMX.
 
-Cobertura objetivo: ≥ 80% en `app/` (sin templates).
+Cobertura objetivo: ≥ 80% en `app/` (sin templates), verificada con `--cov-fail-under=80`.
 
 ## 14. CI/CD y despliegue
 
@@ -499,7 +556,7 @@ Un único workflow `.github/workflows/ci.yml` (push y pull_request) con jobs enc
 | Job | Qué hace |
 |---|---|
 | `lint` | Python 3.13, `pip install -e ".[dev]"`, `ruff check .`, `ruff format --check .` |
-| `test` | Servicio PostgreSQL 17 (`POSTGRES_DB=finance_test`), `pytest -q --cov=app` |
+| `test` | PostgreSQL 17, `TEST_DATABASE_URL=postgresql+psycopg://finance:finance@localhost:5432/finance_test`, `pytest --cov=app --cov-fail-under=80` |
 | `migrations` | PostgreSQL 17, `alembic upgrade head`, `alembic check`, `alembic downgrade base` |
 | `css` | Node 22, `npm ci`, `npm run css:build` |
 | `docker` | PR: `docker build` sin push. `main`: buildx + push a GHCR `sha-<sha>` y `latest` |
@@ -512,7 +569,7 @@ Detalles de `deploy`:
 - Build y push de `ghcr.io/chernandezl0894/expense-tracker:sha-<sha>` en el job `docker`; `deploy` reutiliza exactamente ese tag (mismo `github.sha`).
 - SSH al VPS con `VPS_SSH_KEY`, actualiza `APP_IMAGE` en `/opt/finance/.env`, `docker compose pull app`, `docker compose up -d --remove-orphans`, `docker image prune -f`.
 - Espera hasta 90 s a `https://finance.cristianjhl.com/healthz`; si no responde 200, el job falla y queda el tag anterior para rollback.
-- Concurrency del workflow: `group: ci-${{ github.ref }}`, `cancel-in-progress: true` solo para PRs; el grupo `deploy-production` nunca se cancela.
+- Concurrency del workflow: `group: ci-${{ github.ref }}` y `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`.
 
 Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH` (default `/opt/finance`).
 
@@ -522,8 +579,8 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 - `/opt/finance/`: `docker-compose.yml`, `Caddyfile`, `.env`, `backups/`.
 - `docker login ghcr.io` con PAT `read:packages` guardado en `~/.docker/config.json` del usuario `deploy`.
 - DNS: `A finance → IP`; Caddy obtiene y renueva el certificado automáticamente.
-- Compose: `db` (postgres:17-alpine, variables `POSTGRES_*`, volumen `pgdata`, healthcheck `pg_isready`, sin puertos publicados), `app` (imagen GHCR, `env_file`, `DATABASE_URL` construida por Compose, `depends_on: db: condition: service_healthy`), `caddy` (80/443, volúmenes `caddy_data`, `caddy_config`).
-- `compose.override.yml` para desarrollo: build local, bind mount del código, PostgreSQL en `127.0.0.1:5433`, Flask debug, y `deploy/init-test-db.sql` montado en `/docker-entrypoint-initdb.d/` para crear `finance_test` en el primer arranque.
+- Compose: `db` (postgres:17-alpine, variables `POSTGRES_*`, volumen `pgdata`, healthcheck `pg_isready`, sin puertos publicados), `app` (imagen GHCR, `env_file`, `DATABASE_URL` construida por Compose, `depends_on: db: condition: service_healthy`, healthcheck propio contra `http://127.0.0.1:8000/healthz`), `caddy` (80/443, volúmenes `caddy_data`, `caddy_config`).
+- `compose.override.yml` para desarrollo: build local, bind mount del código, PostgreSQL en `127.0.0.1:5433`, Flask debug, `SESSION_COOKIE_SECURE=false`, y `deploy/init-test-db.sql` montado en `/docker-entrypoint-initdb.d/` para crear `finance_test` en el primer arranque.
 - Migraciones: `entrypoint.sh` ejecuta `alembic upgrade head` y luego `gunicorn --workers 1 --threads 8 --bind 0.0.0.0:8000 wsgi:app`. Una sola réplica: no hay carrera de migraciones.
 
 ## 15. Operación
@@ -541,14 +598,19 @@ Secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PORT` (opcional), `VPS_PATH
 4. Un gasto sin budget aparece como fila virtual de solo lectura, con `—` y badge "Sin presupuesto", sin romper el dashboard.
 5. Rutas privadas redirigen a `/login`; POST sin CSRF se rechaza; el sexto intento fallido en 15 minutos responde 429 con `Retry-After`.
 6. La navegación de mes por HTMX actualiza tabla y tarjetas en la misma respuesta; un 409 por borrar categoría en uso muestra el toast y deja la lista intacta.
-7. Un POST inválido muestra los errores en el formulario y no reemplaza el listado.
-8. La barra de budget se ve con la CSP de producción (sin `style` inline) y la consola no reporta violaciones de `script-src`.
-9. `ruff check`, `ruff format --check`, `pytest` contra PostgreSQL, `alembic check` y `npm run css:build` pasan en CI.
-10. Push a `main` publica la imagen en GHCR con el SHA validado y actualiza el VPS; `https://finance.cristianjhl.com` responde con TLS válido y `/healthz` en 200.
-11. Los logs salen en JSON con `request_id`, `status` y `duration_ms`; `docker compose logs app` es parseable línea a línea.
+7. Un POST inválido muestra los errores en el formulario y no reemplaza el listado; un error de CSRF o 500 no vacía el target.
+8. Crear o borrar un movimiento mientras se ve un mes pasado conserva ese mes y sus filtros en la respuesta.
+9. La barra de budget se ve con la CSP de producción (sin `style` inline) y la consola no reporta violaciones de `script-src`.
+10. `ruff check`, `ruff format --check`, `pytest` contra PostgreSQL, `alembic check` y `npm run css:build` pasan en CI.
+11. Push a `main` publica la imagen en GHCR con el SHA validado y actualiza el VPS; `https://finance.cristianjhl.com` responde con TLS válido y `/healthz` en 200.
+12. Los logs salen en JSON con `request_id`, `status` y `duration_ms`; `docker compose logs app` es parseable línea a línea.
 
 ## 17. Fases de implementación
 
-1. **Fundaciones:** repo hygiene (`.gitignore`, `.dockerignore`), `pyproject.toml`, `ruff`, `pre-commit`, `config.py`, `logging.py`, `extensions.py`, `deps.py`, `shared` (`uuid7`, dinero, periodos, errores) y sus tests; `ci.yml` con lint/test/migrations.
-2. **Dominio y UI:** categorías, budgets, movimientos, dashboard, auth, plantillas Jinja, HTMX, pipeline PostCSS y `app.js`; tests de servicios y rutas.
-3. **Producción:** `Dockerfile` multi-stage, `compose` prod, `Caddyfile`, `entrypoint.sh`, GHCR, job `deploy`, backups y runbook del VPS.
+Cada fase termina en un estado verificable y tiene su propio plan:
+
+1. **Fundaciones (sin dominio):** repo hygiene (`.gitignore`, `.dockerignore`), `pyproject.toml`, `ruff`, `pre-commit`, `config.py`, `logging.py`, `extensions.py`, `shared` (`uuid7`, dinero, periodos, errores) y sus tests; `ci.yml` con `lint` y `test` únicamente.
+2. **Datos y categorías/budgets:** scaffold de Alembic (`alembic.ini`, `migrations/env.py`, baseline), modelos, repositorios y servicios de categorías y budgets, comandos CLI; se añade el job `migrations` a CI.
+3. **Movimientos y dashboard:** modelos, repositorios y servicios de movimientos y dashboard, `Totals`, filtros y tests de dominio.
+4. **Web:** `deps.py`, auth + limiter, rutas, plantillas, HTMX, `app.js`, pipeline PostCSS, tests de rutas y de render.
+5. **Producción:** `Dockerfile` multi-stage, compose prod, `Caddyfile`, `entrypoint.sh`, GHCR, job `deploy`, backups y runbook del VPS.
