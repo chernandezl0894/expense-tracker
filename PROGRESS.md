@@ -245,26 +245,34 @@ Abrir `http://127.0.0.1:5000`. Usuario: `cristhian`. Contraseña: `dev`
 python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('TU_CLAVE'))"
 ```
 
-## Paso 5 (siguiente): producción
+## Paso 5: producción (archivos listos, deploy pendiente)
 
-- [ ] `Dockerfile` multi-stage (Node para CSS, Python no-root, Gunicorn).
-- [ ] `docker-compose.yml` de producción: solo `db` + `app`, app en
+- [x] `Dockerfile` multi-stage (Node para CSS, Python no-root, Gunicorn).
+- [x] `docker-compose.yml` de producción: solo `db` + `app`, app en
       `127.0.0.1:8000`, healthchecks.
-- [ ] `entrypoint.sh` con `alembic upgrade head` + Gunicorn 1 worker/8 threads.
-- [ ] Site de Nginx + `certbot --nginx` para `finance.cristhianjhl.com`.
-- [ ] `security-headers.conf`, `00-json-log.conf` y logs JSON.
-- [ ] Job `docker` (build/push GHCR) y `deploy` por SSH en `ci.yml`.
-- [ ] `deploy/backup.sh` + cron con `CRON_TZ=America/Lima`.
-- [ ] Runbook de primer deploy y verificación de `/healthz`.
+- [x] `entrypoint.sh` con `alembic upgrade head` + Gunicorn 1 worker/8 threads.
+- [x] Site de Nginx + `certbot --nginx` para `finance.cristhianjhl.com`.
+- [x] `security-headers.conf`, `00-json-log.conf` y logs JSON.
+- [x] Job `docker` (build/push GHCR) y `deploy` por SSH en `ci.yml`.
+- [x] `deploy/backup.sh` + cron con `CRON_TZ=America/Lima`.
+- [x] Runbook de primer deploy y verificación de `/healthz`.
+- [ ] Ejecutar el runbook en el VPS (`deploy/README.md`).
+- [ ] Activar `DEPLOY_ENABLED` y verificar el primer deploy real.
+
+La imagen se construyó y se probó localmente con Postgres: `/healthz`, login y
+CSS respondieron 200. El deploy automático está **desactivado** hasta que
+exista la variable `DEPLOY_ENABLED`.
 
 ## Despliegue
 
-La UI ya está lista. El despliegue es la fase 5:
+Los archivos de producción están listos. Falta ejecutar el runbook
+[`deploy/README.md`](deploy/README.md) en el VPS:
 
-1. `Dockerfile`, compose de producción y `entrypoint.sh`.
-2. Site de Nginx, certificado y logs.
-3. Imagen en GHCR y job `deploy`.
-4. Primer push a `main` y verificación de `https://finance.cristhianjhl.com`.
+1. Crear `/opt/finance` y su `.env`.
+2. `docker login ghcr.io`.
+3. Instalar Nginx + certbot.
+4. Activar `DEPLOY_ENABLED` y hacer push a `main` (o `gh workflow run ci.yml`).
+5. Verificar `https://finance.cristhianjhl.com/healthz`.
 
 El VPS ya tiene Docker, DNS y los secrets de GitHub configurados.
 

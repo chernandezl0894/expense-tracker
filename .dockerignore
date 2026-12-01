@@ -1,10 +1,16 @@
 .git
 .gitignore
+.github
 .venv
 node_modules
 tests
 docs
-*.md
+deploy
+PROGRESS.md
+DESIGN.md
 .env
+.opencode-session
+opencode.json
+docker-compose*.yml
 .pytest_cache
 .ruff_cache
