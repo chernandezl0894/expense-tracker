@@ -3,8 +3,11 @@ from __future__ import annotations
 from datetime import timedelta
 
 from flask import Flask, jsonify
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from app.cli import register_cli
 from app.config import Settings
 from app.extensions import csrf, db
 from app.logging import configure_logging, register_request_logging
@@ -29,10 +32,15 @@ def create_app(settings: Settings | None = None) -> Flask:
     register_request_logging(app)
     db.init_app(app)
     csrf.init_app(app)
+    register_cli(app)
 
     @app.get("/healthz")
     def healthz():
-        # La comprobación de base de datos se añade en la fase 2.
-        return jsonify({"status": "ok"})
+        try:
+            db.session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            db.session.rollback()
+            return jsonify({"status": "error", "db": "error"}), 503
+        return jsonify({"status": "ok", "db": "ok"})
 
     return app

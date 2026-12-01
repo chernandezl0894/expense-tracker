@@ -4,7 +4,7 @@ from __future__ import annotations
 def test_healthz(client) -> None:
     response = client.get("/healthz")
     assert response.status_code == 200
-    assert response.get_json() == {"status": "ok"}
+    assert response.get_json() == {"status": "ok", "db": "ok"}
 
 
 def test_request_id_is_propagated(client) -> None:
