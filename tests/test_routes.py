@@ -89,6 +89,17 @@ def test_create_category_with_htmx(client) -> None:
     assert "Comida" in page.get_data(as_text=True)
 
 
+def test_budget_form_lists_created_categories(client) -> None:
+    _login(client)
+    client.post("/categories", data={"name": "Comida"}, headers=_htmx())
+
+    page = client.get("/budgets").get_data(as_text=True)
+    assert "Comida" in page
+
+    form = client.get("/budgets/new", headers=_htmx()).get_data(as_text=True)
+    assert "Comida" in form
+
+
 def test_create_movement_updates_dashboard(client, app) -> None:
     _login(client)
     client.post("/categories", data={"name": "Comida"}, headers=_htmx())
