@@ -42,7 +42,7 @@ gastos.
 | Repo público                       | ✅ Creado, `main` con el spec y el Paso 1     |
 | Paso 1: fundaciones                | ✅ Completado                                 |
 | CI (lint + tests)                  | ✅ Verde                                      |
-| Tests locales                      | ✅ 113 passed, 83.6 % cobertura               |
+| Tests locales                      | ✅ 119 passed, 84.7 % cobertura               |
 | DNS                                | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
 | Docker en el VPS                   | ✅ `deploy` puede ejecutar `docker ps`        |
 | Nginx + certbot                    | ✅ Activo con HTTPS                           |
@@ -264,6 +264,20 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 Verificado: `/healthz` → `{"db":"ok","status":"ok"}`, login 200, CSS 200,
 headers HSTS/CSP activos y deploy por workflow_dispatch exitoso.
 
+## Post-lanzamiento (2026-12-01)
+
+- **UI con Practical UI**: tokens semánticos, Inter self-hosted, sidebar desktop,
+  top bar móvil, formularios de una columna, targets de 48px, foco visible y
+  botones destructivos neutros.
+- **Brand teal**: `#0f766e` para fills, `#2dd4bf` para links/foco. Se eligió un
+  verdoso azulado para no confundirse con el success `#77c7af` del DESIGN.
+- **Favicon 🌱**: SVG + PNG de fallback, con fondo teal.
+- **Logs de dominio**: `movement.created|updated|deleted`,
+  `budget.created|updated|deleted`, `category.created|renamed|deleted` y
+  `movements.imported`. Antes solo se logueaba auth.
+- **Importador CSV**: plantilla descargable, carga de archivo, validación
+  todo-o-nada, creación automática de categorías y reporte de errores por fila.
+
 ### Pendientes operativos
 
 - [ ] Cargar categorías iniciales en producción si aún no existen:
@@ -344,6 +358,8 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 ## Historial de commits relevante
 
 ```text
+2dc93e6 feat: add CSV template and bulk movement importer
+83a34e8 feat: apply Practical UI tokens, sidebar, favicon and domain logs
 ae9e22c docs: record phase 5 artifacts and deploy gate
 f367d10 feat: add production Docker, Nginx and deploy pipeline
 3a69fd8 fix: load categories into the budget form
@@ -351,8 +367,6 @@ f82dd60 feat: build HTMX UI with auth, routes and dark theme
 c7501bc feat: add movement and dashboard services
 d0ac4cc docs: add Practical UI reference and finish phase 2 progress
 73182d0 feat: add category and budget services with PostgreSQL tests
-644a2f4 test: cover model metadata and update progress for phase 2a
-06b356a feat: add PostgreSQL schema and Alembic baseline
 ```
 
 ## Cómo retomar
