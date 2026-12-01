@@ -42,14 +42,15 @@ gastos.
 | Repo público                       | ✅ Creado, `main` con el spec y el Paso 1     |
 | Paso 1: fundaciones                | ✅ Completado                                 |
 | CI (lint + tests)                  | ✅ Verde                                      |
-| Tests locales                      | ✅ 102 passed, 93.0 % cobertura               |
+| Tests locales                      | ✅ 113 passed, 83.6 % cobertura               |
 | DNS                                | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
 | Docker en el VPS                   | ✅ `deploy` puede ejecutar `docker ps`        |
 | Nginx + certbot                    | ⏳ Pendiente (fase 5)                         |
 | Deploy automático                  | ⏳ Pendiente (fase 5)                         |
 | Paso 2: datos + categorías/budgets | ✅ Completado                                 |
 | Paso 3: movimientos + dashboard    | ✅ Completado                                 |
-| Paso 4: web + UI                   | ⏳ Siguiente                                  |
+| Paso 4: web + UI                   | ✅ Completado                                 |
+| Paso 5: producción                 | ⏳ Siguiente                                  |
 
 ## OpenCode
 
@@ -212,30 +213,60 @@ Objetivo: movimientos y dashboard de solo lectura.
 Los logs de dominio (`movement.created`, etc.) se conectan en la fase 4, cuando
 los servicios se instancian con la configuración de la app.
 
-## Paso 4 (siguiente): web y UI
+## Paso 4 completado: web y UI
 
 Objetivo: aplicación usable en el navegador con HTMX y el tema oscuro.
 
-- [ ] `app/deps.py`: servicios y `LoginRateLimiter` en `app.extensions`.
-- [ ] Auth: login/logout, CSRF, rate limit y `login_required`.
-- [ ] Rutas de categorías, budgets, movimientos y dashboard.
-- [ ] Plantillas `base.html`, páginas y `partials/` con los IDs del spec.
-- [ ] `app.js`: toasts, `htmx:beforeSwap` y ciclo de formularios.
-- [ ] Pipeline PostCSS y tokens del tema oscuro/verde.
-- [ ] Tests de rutas, render, HTMX y auth.
-- [ ] Commits con CI verde.
+- [x] `app/deps.py`: servicios y `LoginRateLimiter` en `app.extensions`.
+- [x] Auth: login/logout, CSRF, rate limit y `login_required`.
+- [x] Rutas de categorías, budgets, movimientos y dashboard.
+- [x] Plantillas `base.html`, páginas y `partials/` con los IDs del spec.
+- [x] `app.js`: toasts, `htmx:beforeSwap` y ciclo de formularios.
+- [x] Pipeline PostCSS y tokens del tema oscuro/verde.
+- [x] Tests de rutas, render, HTMX y auth.
+- [x] Commits con CI verde.
+
+### Probar en local
+
+```bash
+source .venv/bin/activate
+docker compose up -d db
+alembic upgrade head
+flask --app wsgi seed-categories
+npm ci
+npm run css:build
+flask --app wsgi run --debug
+```
+
+Abrir `http://127.0.0.1:5000`. Usuario: `cristhian`. Contraseña: `dev`
+(hash de desarrollo en `.env`). Si cambias la clave:
+
+```bash
+python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('TU_CLAVE'))"
+```
+
+## Paso 5 (siguiente): producción
+
+- [ ] `Dockerfile` multi-stage (Node para CSS, Python no-root, Gunicorn).
+- [ ] `docker-compose.yml` de producción: solo `db` + `app`, app en
+      `127.0.0.1:8000`, healthchecks.
+- [ ] `entrypoint.sh` con `alembic upgrade head` + Gunicorn 1 worker/8 threads.
+- [ ] Site de Nginx + `certbot --nginx` para `finance.cristhianjhl.com`.
+- [ ] `security-headers.conf`, `00-json-log.conf` y logs JSON.
+- [ ] Job `docker` (build/push GHCR) y `deploy` por SSH en `ci.yml`.
+- [ ] `deploy/backup.sh` + cron con `CRON_TZ=America/Lima`.
+- [ ] Runbook de primer deploy y verificación de `/healthz`.
 
 ## Despliegue
 
-Todavía **no** se despliega. El orden es:
+La UI ya está lista. El despliegue es la fase 5:
 
-1. Terminar la fase 4 (UI usable).
-2. Fase 5: `Dockerfile`, compose de producción, site de Nginx, certbot,
-   secrets de GitHub y backups.
-3. Primer deploy y verificación de `/healthz` por HTTPS.
+1. `Dockerfile`, compose de producción y `entrypoint.sh`.
+2. Site de Nginx, certificado y logs.
+3. Imagen en GHCR y job `deploy`.
+4. Primer push a `main` y verificación de `https://finance.cristhianjhl.com`.
 
-El VPS ya está preparado (Docker, DNS, Nginx existente); falta el artefacto que
-se va a desplegar.
+El VPS ya tiene Docker, DNS y los secrets de GitHub configurados.
 
 ## Diseño UI (fase 4)
 
@@ -290,6 +321,7 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 ## Historial de commits relevante
 
 ```text
+f82dd60 feat: build HTMX UI with auth, routes and dark theme
 c7501bc feat: add movement and dashboard services
 d0ac4cc docs: add Practical UI reference and finish phase 2 progress
 73182d0 feat: add category and budget services with PostgreSQL tests
@@ -297,7 +329,6 @@ d0ac4cc docs: add Practical UI reference and finish phase 2 progress
 06b356a feat: add PostgreSQL schema and Alembic baseline
 c68ab25 chore: set DeepSeek default model and add Context7/Figma MCPs
 9743e82 ci: update to checkout and setup-python v7
-50fa352 feat: scaffold app foundations with config, logging and shared utilities
 ```
 
 ## Cómo retomar
@@ -307,4 +338,4 @@ c68ab25 chore: set DeepSeek default model and add Context7/Figma MCPs
 3. `source .venv/bin/activate`
 4. `docker compose up -d db`
 5. `opencode -s "$(cat .opencode-session)"`
-6. Pide: “Lee PROGRESS.md y continúa con el Paso 4 (web y UI)”.
+6. Pide: “Lee PROGRESS.md y continúa con el Paso 5 (producción y despliegue)”.
