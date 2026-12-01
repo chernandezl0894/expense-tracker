@@ -45,12 +45,12 @@ gastos.
 | Tests locales                      | ✅ 113 passed, 83.6 % cobertura               |
 | DNS                                | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
 | Docker en el VPS                   | ✅ `deploy` puede ejecutar `docker ps`        |
-| Nginx + certbot                    | ⏳ Pendiente (fase 5)                         |
-| Deploy automático                  | ⏳ Pendiente (fase 5)                         |
+| Nginx + certbot                    | ✅ Activo con HTTPS                           |
+| Deploy automático                  | ✅ GitHub Actions → GHCR → VPS                |
 | Paso 2: datos + categorías/budgets | ✅ Completado                                 |
 | Paso 3: movimientos + dashboard    | ✅ Completado                                 |
 | Paso 4: web + UI                   | ✅ Completado                                 |
-| Paso 5: producción                 | ⏳ Siguiente                                  |
+| Paso 5: producción                 | ✅ Desplegado                                 |
 
 ## OpenCode
 
@@ -245,7 +245,7 @@ Abrir `http://127.0.0.1:5000`. Usuario: `cristhian`. Contraseña: `dev`
 python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('TU_CLAVE'))"
 ```
 
-## Paso 5: producción (archivos listos, deploy pendiente)
+## Paso 5 completado: producción
 
 - [x] `Dockerfile` multi-stage (Node para CSS, Python no-root, Gunicorn).
 - [x] `docker-compose.yml` de producción: solo `db` + `app`, app en
@@ -256,25 +256,40 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 - [x] Job `docker` (build/push GHCR) y `deploy` por SSH en `ci.yml`.
 - [x] `deploy/backup.sh` + cron con `CRON_TZ=America/Lima`.
 - [x] Runbook de primer deploy y verificación de `/healthz`.
-- [ ] Ejecutar el runbook en el VPS (`deploy/README.md`).
-- [ ] Activar `DEPLOY_ENABLED` y verificar el primer deploy real.
+- [x] Ejecutar el runbook en el VPS (`deploy/README.md`).
+- [x] Activar `DEPLOY_ENABLED` y verificar el primer deploy real.
 
-La imagen se construyó y se probó localmente con Postgres: `/healthz`, login y
-CSS respondieron 200. El deploy automático está **desactivado** hasta que
-exista la variable `DEPLOY_ENABLED`.
+**Producción:** https://finance.cristhianjhl.com
+
+Verificado: `/healthz` → `{"db":"ok","status":"ok"}`, login 200, CSS 200,
+headers HSTS/CSP activos y deploy por workflow_dispatch exitoso.
+
+### Pendientes operativos
+
+- [ ] Cargar categorías iniciales en producción si aún no existen:
+      `docker compose exec app flask --app wsgi seed-categories`
+- [ ] Confirmar que el cron de backup diario está instalado y probado.
+- [ ] Cambiar la contraseña de producción si se reutilizó la de desarrollo.
 
 ## Despliegue
 
-Los archivos de producción están listos. Falta ejecutar el runbook
-[`deploy/README.md`](deploy/README.md) en el VPS:
+Producción activa en **https://finance.cristhianjhl.com**.
 
-1. Crear `/opt/finance` y su `.env`.
-2. `docker login ghcr.io`.
-3. Instalar Nginx + certbot.
-4. Activar `DEPLOY_ENABLED` y hacer push a `main` (o `gh workflow run ci.yml`).
-5. Verificar `https://finance.cristhianjhl.com/healthz`.
+- Cada push a `main` construye la imagen, la publica en GHCR y despliega por SSH.
+- El deploy copia `docker-compose.yml`, actualiza `APP_IMAGE` al tag
+  `sha-<commit>`, ejecuta migraciones en el entrypoint y valida `/healthz`.
+- `DEPLOY_ENABLED=true` ya está configurado como variable del repo.
+- Runbook y rollback: [`deploy/README.md`](deploy/README.md).
 
-El VPS ya tiene Docker, DNS y los secrets de GitHub configurados.
+Comandos de operación:
+
+```bash
+cd /opt/finance
+docker compose ps
+docker compose logs --tail=50 app
+docker compose exec app flask --app wsgi seed-categories
+curl -fsS https://finance.cristhianjhl.com/healthz
+```
 
 ## Diseño UI (fase 4)
 
@@ -329,6 +344,7 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 ## Historial de commits relevante
 
 ```text
+ae9e22c docs: record phase 5 artifacts and deploy gate
 f367d10 feat: add production Docker, Nginx and deploy pipeline
 3a69fd8 fix: load categories into the budget form
 f82dd60 feat: build HTMX UI with auth, routes and dark theme
