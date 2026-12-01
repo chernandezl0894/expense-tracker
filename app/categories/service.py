@@ -3,12 +3,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from uuid import UUID
 
+import structlog
 from sqlalchemy.exc import IntegrityError
 
 from app.categories.models import Category
 from app.categories.repository import CategoryRepository
 from app.extensions import db
 from app.shared.errors import ConflictError, NotFoundError, ValidationError, translate_integrity_error
+
+logger = structlog.get_logger("categories")
 
 
 @dataclass(frozen=True)
@@ -42,6 +45,7 @@ class CategoryService:
             if error is None:
                 raise
             raise error from exc
+        logger.info("category.created", category_id=str(category.id))
         return category
 
     def rename(self, category_id: UUID, form: CategoryForm) -> Category:
@@ -59,6 +63,7 @@ class CategoryService:
             if error is None:
                 raise
             raise error from exc
+        logger.info("category.renamed", category_id=str(category.id))
         return category
 
     def delete(self, category_id: UUID) -> None:
@@ -76,6 +81,7 @@ class CategoryService:
                 raise
             movements, budgets = self.repository.usage(category_id)
             raise ConflictError(self._usage_message(movements, budgets)) from exc
+        logger.info("category.deleted", category_id=str(category_id))
 
     @staticmethod
     def _validate_name(raw: str) -> str:

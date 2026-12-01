@@ -34,7 +34,7 @@
               <button class="button button--ghost button--small" type="button"
                 hx-get="{{ url_for('budgets.edit', budget_id=item.budget_id, view_month=month.strftime('%Y-%m')) }}"
                 hx-target="#budget-form-slot" hx-swap="innerHTML">Editar</button>
-              <button class="button button--danger button--small" type="button"
+              <button class="button button--ghost button--small" type="button"
                 hx-delete="{{ url_for('budgets.delete', budget_id=item.budget_id) }}"
                 hx-vals='{"view_month": "{{ month.strftime('%Y-%m') }}"}'
                 hx-target="#budget-table" hx-swap="outerHTML"

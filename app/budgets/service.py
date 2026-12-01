@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
+import structlog
 from sqlalchemy.exc import IntegrityError
 
 from app.budgets.models import Budget
@@ -12,6 +13,8 @@ from app.extensions import db
 from app.shared.errors import NotFoundError, ValidationError, translate_integrity_error
 from app.shared.money import parse_amount
 from app.shared.periods import parse_month
+
+logger = structlog.get_logger("budgets")
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,11 @@ class BudgetService:
             if error is None:
                 raise
             raise error from exc
+        logger.info(
+            "budget.created" if created else "budget.updated",
+            budget_id=str(budget.id),
+            period=period.isoformat(),
+        )
         return self._status_for_budget(period, budget.id), created
 
     def update(self, budget_id: UUID, form: BudgetUpdateForm) -> BudgetStatus:
@@ -75,12 +83,15 @@ class BudgetService:
             if error is None:
                 raise
             raise error from exc
+        logger.info("budget.updated", budget_id=str(budget.id), period=budget.period.isoformat())
         return self._status_for_budget(budget.period, budget.id)
 
     def delete(self, budget_id: UUID) -> None:
         budget = self.get(budget_id)
+        period = budget.period
         self.repository.delete(budget)
         db.session.commit()
+        logger.info("budget.deleted", budget_id=str(budget_id), period=period.isoformat())
 
     @staticmethod
     def _parse_category_id(raw: str) -> UUID:

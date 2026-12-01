@@ -13,13 +13,13 @@
     {% endif %}
     hx-target="#category-form-slot"
     hx-swap="innerHTML"
-    class="form-row"
+    class="form-stack"
   >
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label class="grow">
-      Nombre
-      <input name="name" value="{{ form.name }}" maxlength="80" required autocomplete="off">
+    <label>
+      Nombre <span aria-hidden="true">*</span>
       {% if errors.name %}<span class="field-error">{{ errors.name }}</span>{% endif %}
+      <input name="name" value="{{ form.name }}" maxlength="80" required autocomplete="off" aria-invalid="{{ 'true' if errors.name else 'false' }}">
     </label>
     <div class="form-actions">
       <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>

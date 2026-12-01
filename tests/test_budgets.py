@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.budgets.models import Budget
 from app.budgets.service import BudgetForm, BudgetService, BudgetUpdateForm
@@ -44,12 +45,14 @@ def _budget(category, amount: str = "100.00", period: str = "2026-11"):
 
 def test_set_creates_and_upserts(ctx) -> None:
     category = _category()
-    status, created = _budget(category)
+    with capture_logs() as logs:
+        status, created = _budget(category)
 
     assert created is True
     assert status.amount == Decimal("100.00")
     assert status.spent == Decimal("0.00")
     assert status.remaining == Decimal("100.00")
+    assert any(entry["event"] == "budget.created" for entry in logs)
 
     updated, created_again = _budget(category, amount="150.00")
     assert created_again is False

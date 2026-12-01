@@ -56,7 +56,7 @@
             <button class="button button--ghost button--small" type="button"
               hx-get="{{ url_for('movements.edit', movement_id=movement.id, view_month=month.strftime('%Y-%m'), view_type=type_filter.value if type_filter else '', view_category_id=category_filter or '') }}"
               hx-target="#movement-form-slot" hx-swap="innerHTML">Editar</button>
-            <button class="button button--danger button--small" type="button"
+            <button class="button button--ghost button--small" type="button"
               hx-delete="{{ url_for('movements.delete', movement_id=movement.id) }}"
               hx-vals='{"view_month": "{{ month.strftime('%Y-%m') }}", "view_type": "{{ type_filter.value if type_filter else '' }}", "view_category_id": "{{ category_filter or '' }}"}'
               hx-target="#movements-panel" hx-swap="outerHTML"

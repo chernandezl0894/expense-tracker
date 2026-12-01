@@ -13,7 +13,7 @@
     {% endif %}
     hx-target="#budget-form-slot"
     hx-swap="innerHTML"
-    class="form-grid"
+    class="form-stack"
   >
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="view_month" value="{{ view_month.strftime('%Y-%m') }}">
@@ -29,29 +29,29 @@
       </div>
     {% else %}
       <label>
-        Categoría
-        <select name="category_id" required>
+        Categoría <span aria-hidden="true">*</span>
+        {% if errors.category_id %}<span class="field-error">{{ errors.category_id }}</span>{% endif %}
+        <select name="category_id" required aria-invalid="{{ 'true' if errors.category_id else 'false' }}">
           <option value="">Selecciona…</option>
           {% for category in categories %}
             <option value="{{ category.id }}" {{ 'selected' if form.category_id == category.id|string }}>{{ category.name }}</option>
           {% endfor %}
         </select>
-        {% if errors.category_id %}<span class="field-error">{{ errors.category_id }}</span>{% endif %}
       </label>
       <label>
-        Mes
-        <input type="month" name="period" value="{{ form.period }}" required>
+        Mes <span aria-hidden="true">*</span>
         {% if errors.period %}<span class="field-error">{{ errors.period }}</span>{% endif %}
+        <input type="month" name="period" value="{{ form.period }}" required aria-invalid="{{ 'true' if errors.period else 'false' }}">
       </label>
     {% endif %}
 
     <label>
-      Monto
-      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" required>
+      Monto <span aria-hidden="true">*</span>
       {% if errors.amount %}<span class="field-error">{{ errors.amount }}</span>{% endif %}
+      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" required aria-invalid="{{ 'true' if errors.amount else 'false' }}">
     </label>
 
-    <div class="form-actions span-2">
+    <div class="form-actions">
       <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
       {% if mode == "edit" %}
         <button class="button button--ghost" type="button"

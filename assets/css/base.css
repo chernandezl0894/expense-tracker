@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../fonts/inter-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../fonts/inter-latin-600-normal.woff2") format("woff2");
+}
+
 *,
 *::before,
 *::after {
@@ -12,12 +28,10 @@ body {
   margin: 0;
   min-height: 100vh;
   font-family: var(--font-sans);
-  color: var(--text);
-  background:
-    radial-gradient(circle at 15% -10%, var(--bg-glow), transparent 45%),
-    radial-gradient(circle at 90% 0%, rgba(56, 189, 248, 0.06), transparent 35%),
-    var(--bg);
-  line-height: 1.5;
+  font-size: var(--text-16);
+  line-height: var(--leading-16);
+  color: var(--text-strong);
+  background: var(--bg-base);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -29,18 +43,20 @@ p {
 }
 
 h1 {
-  font-size: clamp(1.75rem, 2.4vw, 2.5rem);
-  letter-spacing: -0.03em;
-  line-height: 1.1;
+  font-size: clamp(var(--text-32), 3vw, var(--text-40));
+  line-height: 1.15;
+  letter-spacing: -0.5px;
+  font-weight: 600;
 }
 
 h2 {
-  font-size: 1.05rem;
-  letter-spacing: -0.01em;
+  font-size: var(--text-20);
+  line-height: var(--leading-20);
+  font-weight: 600;
 }
 
 a {
-  color: var(--primary);
+  color: var(--brand-text);
   text-decoration: none;
 }
 
@@ -56,9 +72,29 @@ textarea {
   color: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
 :focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: var(--space-4);
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--brand-fill);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: var(--space-4);
 }
 
 .sr-only {
@@ -74,11 +110,15 @@ textarea {
 }
 
 .muted {
-  color: var(--text-muted);
+  color: var(--text-weak);
 }
 
 .text-danger {
-  color: var(--danger);
+  color: var(--text-error);
+}
+
+.text-success {
+  color: var(--text-success);
 }
 
 .num {
@@ -87,7 +127,7 @@ textarea {
 }
 
 .empty {
-  color: var(--text-muted);
+  padding: var(--space-10) var(--space-6);
+  color: var(--text-weak);
   text-align: center;
-  padding: 2rem 1rem;
 }

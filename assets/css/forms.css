@@ -1,41 +1,65 @@
 label,
 .field-label {
   display: grid;
-  gap: 0.35rem;
-  color: var(--text-muted);
-  font-size: 0.8rem;
-  font-weight: 600;
+  gap: var(--space-1);
+  color: var(--text-strong);
+  font-size: var(--text-16);
+  font-weight: 400;
+}
+
+.field-label {
+  margin: 0;
+}
+
+.field-hint,
+.optional {
+  color: var(--text-weak);
+  font-size: var(--text-14);
+  font-weight: 400;
 }
 
 input,
 select,
 textarea {
   width: 100%;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.7rem;
-  border: 1px solid var(--border-strong);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--stroke-strong);
   border-radius: var(--radius-sm);
-  background: #0a1410;
-  color: var(--text);
-  font-size: 0.9rem;
+  background: var(--bg-base);
+  color: var(--text-strong);
+  font-size: var(--text-16);
   transition: border-color var(--transition), background var(--transition);
+}
+
+textarea {
+  min-height: 6rem;
+  padding-block: var(--space-2);
+  resize: vertical;
 }
 
 input:hover,
 select:hover,
 textarea:hover {
-  border-color: var(--text-faint);
+  border-color: var(--text-weak);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--primary);
-  background: #0c1813;
+  border-color: var(--brand-text);
+  background: var(--bg-base);
+}
+
+input[aria-invalid="true"],
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border: 2px solid var(--text-error);
+  background: var(--fill-error-weak);
 }
 
 input::placeholder {
-  color: var(--text-faint);
+  color: var(--text-weak);
 }
 
 input[type="month"],
@@ -43,36 +67,46 @@ input[type="date"] {
   color-scheme: dark;
 }
 
+.field-error {
+  color: var(--text-error);
+  font-size: var(--text-14);
+  font-weight: 400;
+}
+
 .form-card {
-  padding: 0 0 1rem;
+  padding-bottom: var(--space-6);
 }
 
 .form-card .panel-head {
-  margin-bottom: 0.9rem;
+  margin-bottom: var(--space-4);
 }
 
 .form-card .alert {
-  margin: 0 1.1rem 0.9rem;
+  margin: 0 var(--space-6) var(--space-4);
 }
 
 .form-card form {
-  padding-inline: 1.1rem;
+  padding-inline: var(--space-6);
 }
 
+.form-stack,
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.9rem 1rem;
+  grid-template-columns: 1fr;
+  gap: var(--space-5);
 }
 
-.form-grid .span-2 {
-  grid-column: span 2;
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
 }
 
 .form-row {
   display: flex;
   align-items: end;
-  gap: 0.9rem;
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 
@@ -80,40 +114,27 @@ input[type="date"] {
   flex: 1 1 16rem;
 }
 
-.form-actions {
-  display: flex;
-  align-items: end;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.field-error {
-  color: var(--danger);
-  font-size: 0.76rem;
-  font-weight: 500;
-}
-
 .read-only {
-  min-height: 2.5rem;
   display: flex;
   align-items: center;
-  padding: 0.5rem 0.7rem;
-  border: 1px dashed var(--border);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--stroke-weak);
   border-radius: var(--radius-sm);
-  color: var(--text);
-  font-size: 0.9rem;
+  color: var(--text-weak);
+  font-size: var(--text-16);
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  padding: 0.9rem 1.1rem;
-  border-bottom: 1px solid var(--border);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--stroke-weak);
 }
 
 .filters label {
-  min-width: 9rem;
+  min-width: 10rem;
 }
 
 .month-control input {
@@ -121,12 +142,13 @@ input[type="date"] {
 }
 
 @media (max-width: 720px) {
-  .form-grid {
-    grid-template-columns: 1fr;
+  .form-actions {
+    flex-direction: column;
+    align-items: stretch;
   }
 
-  .form-grid .span-2 {
-    grid-column: auto;
+  .form-actions .button {
+    width: 100%;
   }
 
   .filters label {

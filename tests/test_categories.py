@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.budgets.models import Budget
 from app.categories.service import CategoryForm, CategoryService
@@ -15,9 +16,11 @@ from app.shared.errors import ConflictError, NotFoundError, ValidationError
 
 def test_create_and_list(ctx) -> None:
     service = CategoryService()
-    created = service.create(CategoryForm(name="  Comida  "))
+    with capture_logs() as logs:
+        created = service.create(CategoryForm(name="  Comida  "))
     assert created.name == "Comida"
     assert [category.name for category in service.list_all()] == ["Comida"]
+    assert any(entry["event"] == "category.created" for entry in logs)
 
 
 def test_create_duplicate_is_case_insensitive(ctx) -> None:

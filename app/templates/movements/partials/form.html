@@ -13,7 +13,7 @@
     {% endif %}
     hx-target="#movement-form-slot"
     hx-swap="innerHTML"
-    class="form-grid"
+    class="form-stack"
   >
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="view_month" value="{{ month.strftime('%Y-%m') }}">
@@ -21,45 +21,45 @@
     <input type="hidden" name="view_category_id" value="{{ category_filter or '' }}">
 
     <label>
-      Tipo
-      <select name="type" required>
+      Tipo <span aria-hidden="true">*</span>
+      {% if errors.type %}<span class="field-error">{{ errors.type }}</span>{% endif %}
+      <select name="type" required aria-invalid="{{ 'true' if errors.type else 'false' }}">
         <option value="expense" {{ 'selected' if form.type == 'expense' }}>Gasto</option>
         <option value="income" {{ 'selected' if form.type == 'income' }}>Ingreso</option>
         <option value="transaction" {{ 'selected' if form.type == 'transaction' }}>Pago de deuda</option>
       </select>
-      {% if errors.type %}<span class="field-error">{{ errors.type }}</span>{% endif %}
     </label>
 
     <label>
-      Monto
-      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" required>
+      Monto <span aria-hidden="true">*</span>
       {% if errors.amount %}<span class="field-error">{{ errors.amount }}</span>{% endif %}
+      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" required aria-invalid="{{ 'true' if errors.amount else 'false' }}">
     </label>
 
     <label>
-      Fecha
-      <input type="date" name="occurred_on" value="{{ form.occurred_on }}" required>
+      Fecha <span aria-hidden="true">*</span>
       {% if errors.occurred_on %}<span class="field-error">{{ errors.occurred_on }}</span>{% endif %}
+      <input type="date" name="occurred_on" value="{{ form.occurred_on }}" required aria-invalid="{{ 'true' if errors.occurred_on else 'false' }}">
     </label>
 
     <label>
-      Categoría
-      <select name="category_id" required>
+      Categoría <span aria-hidden="true">*</span>
+      {% if errors.category_id %}<span class="field-error">{{ errors.category_id }}</span>{% endif %}
+      <select name="category_id" required aria-invalid="{{ 'true' if errors.category_id else 'false' }}">
         <option value="">Selecciona…</option>
         {% for category in categories %}
           <option value="{{ category.id }}" {{ 'selected' if form.category_id == category.id|string }}>{{ category.name }}</option>
         {% endfor %}
       </select>
-      {% if errors.category_id %}<span class="field-error">{{ errors.category_id }}</span>{% endif %}
     </label>
 
-    <label class="span-2">
-      Nota
-      <input name="note" value="{{ form.note }}" maxlength="500" placeholder="Opcional">
+    <label>
+      Nota <span class="optional">(opcional)</span>
       {% if errors.note %}<span class="field-error">{{ errors.note }}</span>{% endif %}
+      <input name="note" value="{{ form.note }}" maxlength="500" placeholder="Ej. supermercado" aria-invalid="{{ 'true' if errors.note else 'false' }}">
     </label>
 
-    <div class="form-actions span-2">
+    <div class="form-actions">
       <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
       <button class="button button--ghost" type="button"
         hx-get="{{ url_for('movements.new', view_month=month.strftime('%Y-%m'), view_type=type_filter.value if type_filter else '', view_category_id=category_filter or '') }}"

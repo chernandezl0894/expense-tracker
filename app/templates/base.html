@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}Finance{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
     <script
       src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"
@@ -14,22 +17,67 @@
     <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
   </head>
   <body hx-headers='{"X-CSRFToken": "{{ csrf_token() }}"}'>
+    <a class="skip-link" href="#main">Saltar al contenido</a>
     <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
-    <header class="topbar">
-      <a class="brand" href="{{ url_for('dashboard.index') }}">finance<span>.</span></a>
-      <nav class="nav" aria-label="Principal">
-        <a href="{{ url_for('dashboard.index') }}" class="{{ 'is-active' if request.endpoint == 'dashboard.index' }}">Resumen</a>
-        <a href="{{ url_for('movements.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('movements.') }}">Movimientos</a>
-        <a href="{{ url_for('budgets.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('budgets.') }}">Presupuestos</a>
-        <a href="{{ url_for('categories.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('categories.') }}">Categorías</a>
-      </nav>
-      <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="button button--ghost button--small" type="submit">Salir</button>
-      </form>
-    </header>
-    <main class="container">
-      {% block content %}{% endblock %}
-    </main>
+
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="{{ url_for('dashboard.index') }}">
+          <span class="brand-mark" aria-hidden="true">🌱</span>
+          <span>finance<span class="brand-dot">.</span></span>
+        </a>
+
+        <nav class="side-nav" aria-label="Principal">
+          <a href="{{ url_for('dashboard.index') }}" class="{{ 'is-active' if request.endpoint == 'dashboard.index' }}" {% if request.endpoint == 'dashboard.index' %}aria-current="page"{% endif %}>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>
+            Resumen
+          </a>
+          <a href="{{ url_for('movements.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('movements.') }}" {% if request.endpoint and request.endpoint.startswith('movements.') %}aria-current="page"{% endif %}>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2"/></svg>
+            Movimientos
+          </a>
+          <a href="{{ url_for('budgets.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('budgets.') }}" {% if request.endpoint and request.endpoint.startswith('budgets.') %}aria-current="page"{% endif %}>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.2 15.9A10 10 0 1 1 8 2.8"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+            Presupuestos
+          </a>
+          <a href="{{ url_for('categories.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('categories.') }}" {% if request.endpoint and request.endpoint.startswith('categories.') %}aria-current="page"{% endif %}>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7" cy="7" r="1"/></svg>
+            Categorías
+          </a>
+        </nav>
+
+        <div class="sidebar-footer">
+          <span class="sidebar-user">Sesión personal</span>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button button--ghost button--small" type="submit">Salir</button>
+          </form>
+        </div>
+      </aside>
+
+      <div class="app-main">
+        <header class="mobile-bar">
+          <a class="brand" href="{{ url_for('dashboard.index') }}">
+            <span class="brand-mark" aria-hidden="true">🌱</span>
+            <span>finance<span class="brand-dot">.</span></span>
+          </a>
+          <form method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="button button--ghost button--small" type="submit">Salir</button>
+          </form>
+        </header>
+
+        <nav class="mobile-nav" aria-label="Principal">
+          <a href="{{ url_for('dashboard.index') }}" class="{{ 'is-active' if request.endpoint == 'dashboard.index' }}">Resumen</a>
+          <a href="{{ url_for('movements.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('movements.') }}">Movimientos</a>
+          <a href="{{ url_for('budgets.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('budgets.') }}">Presupuestos</a>
+          <a href="{{ url_for('categories.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('categories.') }}">Categorías</a>
+        </nav>
+
+        <main id="main" class="container">
+          {% block content %}{% endblock %}
+        </main>
+      </div>
+    </div>
   </body>
 </html>

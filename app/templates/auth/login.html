@@ -5,13 +5,21 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>Entrar · Finance</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='favicon.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   </head>
   <body class="auth-page">
     <main class="auth-card">
-      <a class="brand" href="{{ url_for('auth.login_form') }}">finance<span>.</span></a>
-      <h1>Entrar</h1>
-      <p class="muted">Tu tablero personal de finanzas.</p>
+      <a class="brand" href="{{ url_for('auth.login_form') }}">
+        <span class="brand-mark" aria-hidden="true">🌱</span>
+        <span>finance<span class="brand-dot">.</span></span>
+      </a>
+      <div>
+        <h1>Entrar</h1>
+        <p class="muted">Tu tablero personal de finanzas.</p>
+      </div>
       {% if error %}
         <div class="alert alert--danger" role="alert">{{ error }}</div>
       {% endif %}

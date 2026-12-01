@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+import structlog
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
@@ -13,6 +14,8 @@ from app.movements.models import Movement, MovementType
 from app.movements.repository import MovementFilters, MovementRepository
 from app.shared.errors import NotFoundError, ValidationError, translate_integrity_error
 from app.shared.money import parse_amount
+
+logger = structlog.get_logger("movements")
 
 
 @dataclass(frozen=True)
@@ -49,6 +52,7 @@ class MovementService:
             if error is None:
                 raise
             raise error from exc
+        logger.info("movement.created", movement_id=str(movement.id), type=movement.type.value)
         return movement
 
     def update(self, movement_id: UUID, form: MovementForm) -> Movement:
@@ -63,12 +67,15 @@ class MovementService:
             if error is None:
                 raise
             raise error from exc
+        logger.info("movement.updated", movement_id=str(movement.id), type=movement.type.value)
         return movement
 
     def delete(self, movement_id: UUID) -> None:
         movement = self.get(movement_id)
+        movement_type = movement.type
         self.repository.delete(movement)
         db.session.commit()
+        logger.info("movement.deleted", movement_id=str(movement_id), type=movement_type.value)
 
     def _parse_form(self, form: MovementForm) -> dict[str, Any]:
         try:

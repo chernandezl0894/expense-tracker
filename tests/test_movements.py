@@ -5,6 +5,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.categories.service import CategoryForm, CategoryService
 from app.movements.models import MovementType
@@ -40,11 +41,13 @@ def _form(
 
 def test_create_and_get(ctx) -> None:
     category = _category()
-    movement = MovementService().create(_form(category))
+    with capture_logs() as logs:
+        movement = MovementService().create(_form(category))
 
     assert movement.type == MovementType.EXPENSE
     assert movement.amount == Decimal("10.00")
     assert movement.note is None
+    assert any(entry["event"] == "movement.created" for entry in logs)
 
     fetched = MovementService().get(movement.id)
     assert fetched.id == movement.id
