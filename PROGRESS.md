@@ -1,11 +1,11 @@
 # Estado del proyecto — Expense Tracker
 
-**Última actualización:** 2026-11-30
+**Última actualización:** 2026-12-01
 **Repo:** https://github.com/chernandezl0894/expense-tracker
 **Dominio:** `finance.cristhianjhl.com`
 **Spec:** [`docs/superpowers/specs/2026-11-30-expense-tracker-design.md`](docs/superpowers/specs/2026-11-30-expense-tracker-design.md)
 **Rama:** `main`
-**Último commit:** `9743e82` (`ci: update to checkout and setup-python v7`)
+**Último commit:** ver `git log --oneline -1`
 
 ## Retomar la sesión
 
@@ -20,7 +20,7 @@ opencode -s "$(cat .opencode-session)"
 
 Si prefieres abrir una sesión nueva, usa este prompt:
 
-> Lee `PROGRESS.md` y `docs/superpowers/specs/2026-11-30-expense-tracker-design.md`. Confirma el estado y continúa con el Paso 2 (PostgreSQL + Alembic + categorías y budgets).
+> Lee `PROGRESS.md` y `docs/superpowers/specs/2026-11-30-expense-tracker-design.md`. Confirma el estado y continúa con el Paso 2b (repositorios y servicios de categorías y budgets).
 
 ## Resumen
 
@@ -36,18 +36,26 @@ gastos.
 
 ## Estado actual
 
-| Área | Estado |
-|---|---|
-| Spec técnico | ✅ Cerrado tras 5 rondas de revisión |
-| Repo público | ✅ Creado, `main` con el spec y el Paso 1 |
-| Paso 1: fundaciones | ✅ Completado |
-| CI (lint + tests) | ✅ Verde |
-| Tests locales | ✅ 55 passed, 98.7 % cobertura |
-| DNS | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
-| Docker en el VPS | ✅ `deploy` puede ejecutar `docker ps` |
-| Nginx + certbot | ⏳ Pendiente (fase 5) |
-| Deploy automático | ⏳ Pendiente (fase 5) |
-| Paso 2: datos + categorías/budgets | ⏳ Siguiente |
+| Área                               | Estado                                        |
+| ---------------------------------- | --------------------------------------------- |
+| Spec técnico                       | ✅ Cerrado tras 5 rondas de revisión          |
+| Repo público                       | ✅ Creado, `main` con el spec y el Paso 1     |
+| Paso 1: fundaciones                | ✅ Completado                                 |
+| CI (lint + tests)                  | ✅ Verde                                      |
+| Tests locales                      | ✅ 60 passed, 98.6 % cobertura                |
+| DNS                                | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
+| Docker en el VPS                   | ✅ `deploy` puede ejecutar `docker ps`        |
+| Nginx + certbot                    | ⏳ Pendiente (fase 5)                         |
+| Deploy automático                  | ⏳ Pendiente (fase 5)                         |
+| Paso 2: datos + categorías/budgets | 🟡 2a listo (esquema + Alembic); 2b siguiente |
+
+## OpenCode
+
+- Config del proyecto: `opencode.json` con `$schema`, modelo por defecto `deepseek/deepseek-flash`.
+- MCP `context7`: remoto, conectado (`https://mcp.context7.com/mcp`).
+- MCP `figma`: remoto, **pendiente de autenticación** (`/mcps` → figma → sign in).
+- Si aparece `fatal: could not read Username`, el credential cache de git expiró:
+  `git config --local credential.helper '!gh auth git-credential'`.
 
 ## Infraestructura
 
@@ -85,20 +93,20 @@ El site de `finance.cristhianjhl.com` se añadirá en la fase 5:
 
 ## Decisiones cerradas
 
-| Tema | Decisión |
-|---|---|
-| PKs | UUIDv7 generado en Python |
-| Base de datos | PostgreSQL 17, `DECIMAL(14,2)`, `DATE` para fechas de negocio |
-| Dinero | `Decimal`, PEN, formato `S/ 1,234.56` |
-| Budgets | Por categoría + mes; gastado/restante derivados de movimientos |
-| `transaction` | Registro de pago de deuda; no afecta totales, balance ni budgets |
-| Tests | Contra PostgreSQL real, `TRUNCATE` entre tests |
-| Auth | Un usuario desde env, sesión firmada, rate limit 5/15 min (6.º → 429) |
-| HTMX | Páginas completas + `hx-select`; mutaciones a slots; errores target-aware |
-| CSS | PostCSS (import, nesting, autoprefixer, cssnano) sin framework |
-| Deploy | Nginx del host + certbot; app en `127.0.0.1:8000` |
-| Lint/format | Ruff, `line-length=120` pero `E501` desactivado |
-| Logs | `structlog` JSON + `X-Request-ID` + Nginx JSON |
+| Tema          | Decisión                                                                  |
+| ------------- | ------------------------------------------------------------------------- |
+| PKs           | UUIDv7 generado en Python                                                 |
+| Base de datos | PostgreSQL 17, `DECIMAL(14,2)`, `DATE` para fechas de negocio             |
+| Dinero        | `Decimal`, PEN, formato `S/ 1,234.56`                                     |
+| Budgets       | Por categoría + mes; gastado/restante derivados de movimientos            |
+| `transaction` | Registro de pago de deuda; no afecta totales, balance ni budgets          |
+| Tests         | Contra PostgreSQL real, `TRUNCATE` entre tests                            |
+| Auth          | Un usuario desde env, sesión firmada, rate limit 5/15 min (6.º → 429)     |
+| HTMX          | Páginas completas + `hx-select`; mutaciones a slots; errores target-aware |
+| CSS           | PostCSS (import, nesting, autoprefixer, cssnano) sin framework            |
+| Deploy        | Nginx del host + certbot; app en `127.0.0.1:8000`                         |
+| Lint/format   | Ruff, `line-length=120` pero `E501` desactivado                           |
+| Logs          | `structlog` JSON + `X-Request-ID` + Nginx JSON                            |
 
 ## Paso 1 completado
 
@@ -141,30 +149,30 @@ Resultado: `55 passed`, cobertura 98.7 %, Ruff limpio.
   proyecto declara `>=3.12`.
 - Los tests no necesitan PostgreSQL en esta fase porque no hay modelos.
 
-## Paso 2 (siguiente)
+## Paso 2 en curso
 
 Objetivo: PostgreSQL + Alembic + dominio de categorías y budgets, con tests
 reales contra PostgreSQL.
 
 ### Checklist
 
-- [ ] `docker-compose.yml` con `postgres:17-alpine`, volumen `pgdata`,
-  healthcheck `pg_isready`, puerto `127.0.0.1:5433:5432`.
-- [ ] `deploy/init-test-db.sql` para crear `finance_test` en el primer arranque.
-- [ ] `alembic.ini` y `migrations/env.py` que importen `db.metadata`.
-- [ ] Baseline con las tablas `categories`, `budgets` y `movements`
-  (incluye el modelo `Movement` como metadata, aunque su servicio llegue en el
-  Paso 3).
-- [ ] Modelos SQLAlchemy: `Category`, `Budget`, `Movement`.
+- [x] `docker-compose.yml` con `postgres:17-alpine`, volumen `pgdata`,
+      healthcheck `pg_isready`, puerto `127.0.0.1:5433:5432`.
+- [x] `deploy/init-test-db.sql` para crear `finance_test` en el primer arranque.
+- [x] `alembic.ini` y `migrations/env.py` que importen `db.metadata`.
+- [x] Baseline con las tablas `categories`, `budgets` y `movements`
+      (incluye el modelo `Movement` como metadata, aunque su servicio llegue en el
+      Paso 3).
+- [x] Modelos SQLAlchemy: `Category`, `Budget`, `Movement`.
 - [ ] `CategoryRepository` / `CategoryService` (listar, crear, renombrar,
-  borrar con protección de uso).
+      borrar con protección de uso).
 - [ ] `BudgetRepository.status_for_period` con filas persistidas + virtuales.
 - [ ] `BudgetService` (`set` upsert, `update` solo monto, `delete`).
 - [ ] `flask seed-categories` idempotente.
 - [ ] `/healthz` con `SELECT 1` y 503 si falla.
 - [ ] CI: servicio PostgreSQL en `test` y `migrations`; `alembic check`.
 - [ ] Tests: UUID, dinero, periodos, categorías, budgets, filas virtuales,
-  `IntegrityError` 23503/23505 y `22P02`, rollback.
+      `IntegrityError` 23503/23505 y `22P02`, rollback.
 - [ ] Actualizar `PROGRESS.md` al terminar.
 
 ### Comandos previstos
@@ -190,9 +198,9 @@ pytest
 - [ ] Crear `APP_PASSWORD_HASH` real con Werkzeug y `.env` de producción.
 - [ ] Añadir swap de 2 GB en el VPS.
 - [ ] Configurar secrets de GitHub: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`,
-  `VPS_PORT` (opcional), `VPS_PATH`.
+      `VPS_PORT` (opcional), `VPS_PATH`.
 - [ ] Generar clave SSH para el deploy y añadir la pública a
-  `~deploy/.ssh/authorized_keys`.
+      `~deploy/.ssh/authorized_keys`.
 - [ ] `docker login ghcr.io` en el VPS con un PAT `read:packages`.
 - [ ] Crear el site de Nginx y emitir el certificado con certbot.
 - [ ] Crear `docker-compose.yml` de producción (solo `db` + `app`).
@@ -246,4 +254,7 @@ de2d60e docs: close spec contract gaps for forms, services and deploy
 2. `git pull`
 3. `source .venv/bin/activate`
 4. `opencode -s "$(cat .opencode-session)"`
+
+- opencode -s ses_dd19f13baffextiLDosDeU4i6w
+
 5. Pide: “Lee PROGRESS.md y continúa con el Paso 2”.
