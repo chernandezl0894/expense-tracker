@@ -319,6 +319,67 @@ progress.is-over::-moz-progress-bar {
   background: var(--text-error);
 }
 
+.alert--success {
+  border-color: var(--stroke-success-weak);
+  background: var(--fill-success-weak);
+}
+
+.alert--success::before {
+  content: "✓";
+  background: var(--text-success);
+}
+
+.flash-stack {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.panel-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.hint-list,
+.error-list {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-weak);
+  font-size: var(--text-14);
+}
+
+.hint-list li + li,
+.error-list li + li {
+  margin-top: var(--space-1);
+}
+
+.error-list {
+  color: var(--text-error);
+}
+
+.code-sample,
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--text-14);
+}
+
+.code-sample {
+  overflow-x: auto;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--stroke-weak);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--text-weak);
+}
+
+code {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--fill-weak);
+  color: var(--text-strong);
+}
+
 #toast-root {
   position: fixed;
   top: var(--space-4);

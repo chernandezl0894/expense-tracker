@@ -4,10 +4,11 @@ from datetime import date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from flask import Blueprint, current_app, render_template, request
+from flask import Blueprint, Response, current_app, flash, render_template, request
 from flask.typing import ResponseReturnValue
 
 from app.deps import services
+from app.imports.service import MAX_BYTES, MovementImportService, build_template_csv
 from app.movements.models import Movement, MovementType
 from app.movements.repository import MovementFilters
 from app.movements.service import MovementForm
@@ -166,6 +167,61 @@ def index() -> ResponseReturnValue:
         mode="create",
         movement=None,
     )
+
+
+@bp.get("/import")
+@login_required
+def import_page() -> ResponseReturnValue:
+    month = request_month()
+    if month is None:
+        return invalid_month_response()
+    return render_template("movements/import.html", month=month, errors=[])
+
+
+@bp.get("/import/template")
+@login_required
+def template_csv() -> ResponseReturnValue:
+    content = "\ufeff" + build_template_csv()
+    return Response(
+        content,
+        content_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="plantilla-movimientos.csv"'},
+    )
+
+
+@bp.post("/import")
+@login_required
+def import_csv() -> ResponseReturnValue:
+    month, _, _ = _view_state()
+    file = request.files.get("file")
+    errors: list[str] = []
+
+    if file is None or not file.filename:
+        errors = ["Selecciona un archivo CSV."]
+    elif not file.filename.lower().endswith(".csv"):
+        errors = ["El archivo debe tener extensión .csv."]
+    else:
+        raw = file.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            errors = ["El archivo supera el límite de 2 MB."]
+        else:
+            try:
+                text = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                errors = ["El archivo debe estar codificado en UTF-8."]
+            else:
+                result = MovementImportService(timezone=current_app.config["APP_SETTINGS"].timezone).import_text(text)
+                if result.errors:
+                    errors = result.errors
+                else:
+                    flash(
+                        f"Importados {result.created} movimientos. "
+                        f"Categorías creadas: {len(result.categories_created)}.",
+                        "success",
+                    )
+                    return redirect_after_success("movements.index", month=month.strftime("%Y-%m"))
+
+    return render_template("movements/import.html", month=month, errors=errors), 422
 
 
 @bp.get("/new")

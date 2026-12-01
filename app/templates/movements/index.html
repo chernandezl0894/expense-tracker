@@ -6,6 +6,7 @@
       <p class="eyebrow">Registro</p>
       <h1>Movimientos</h1>
     </div>
+    <a class="button button--secondary" href="{{ url_for('movements.import_page', month=month.strftime('%Y-%m')) }}">Importar CSV</a>
   </div>
 
   <div id="movements-content">
