@@ -20,7 +20,7 @@ opencode -s "$(cat .opencode-session)"
 
 Si prefieres abrir una sesión nueva, usa este prompt:
 
-> Lee `PROGRESS.md` y `docs/superpowers/specs/2026-11-30-expense-tracker-design.md`. Confirma el estado y continúa con el Paso 3 (movimientos y dashboard).
+> Lee `PROGRESS.md` y `docs/superpowers/specs/2026-11-30-expense-tracker-design.md`. Confirma el estado y continúa con el Paso 4 (web y UI).
 
 ## Resumen
 
@@ -42,13 +42,14 @@ gastos.
 | Repo público                       | ✅ Creado, `main` con el spec y el Paso 1     |
 | Paso 1: fundaciones                | ✅ Completado                                 |
 | CI (lint + tests)                  | ✅ Verde                                      |
-| Tests locales                      | ✅ 85 passed, 92.4 % cobertura                |
+| Tests locales                      | ✅ 102 passed, 93.0 % cobertura               |
 | DNS                                | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
 | Docker en el VPS                   | ✅ `deploy` puede ejecutar `docker ps`        |
 | Nginx + certbot                    | ⏳ Pendiente (fase 5)                         |
 | Deploy automático                  | ⏳ Pendiente (fase 5)                         |
 | Paso 2: datos + categorías/budgets | ✅ Completado                                 |
-| Paso 3: movimientos + dashboard    | ⏳ Siguiente                                  |
+| Paso 3: movimientos + dashboard    | ✅ Completado                                 |
+| Paso 4: web + UI                   | ⏳ Siguiente                                  |
 
 ## OpenCode
 
@@ -195,18 +196,46 @@ pytest --cov=app
 - Los servicios hacen `commit()`; el aislamiento es por truncado, no por
   savepoints.
 
-## Paso 3 (siguiente)
+## Paso 3 completado
 
 Objetivo: movimientos y dashboard de solo lectura.
 
-- [ ] `MovementType`, `MovementForm`, `MovementFilters`, `Totals`.
-- [ ] `MovementRepository.list/get/create/update/delete/totals/recent`.
-- [ ] `MovementService` con validación de tipo, monto, fecha y `category_id`
-      (UUID + FK), rollback y logs de dominio.
-- [ ] `DashboardService.cards(month)` y `summary(month)`.
-- [ ] Tests de `transaction` excluido, orden del listado, `recent(8)` global,
+- [x] `MovementType`, `MovementForm`, `MovementFilters`, `Totals`.
+- [x] `MovementRepository.list/get/create/update/delete/totals/recent`.
+- [x] `MovementService` con validación de tipo, monto, fecha, nota y
+      `category_id` (UUID + FK) y rollback.
+- [x] `DashboardService.cards(month)` y `summary(month)`.
+- [x] Tests de `transaction` excluido, orden del listado, `recent(8)` global,
       mes y filtros.
-- [ ] Actualizar `PROGRESS.md`.
+- [x] Actualizar `PROGRESS.md`.
+
+Los logs de dominio (`movement.created`, etc.) se conectan en la fase 4, cuando
+los servicios se instancian con la configuración de la app.
+
+## Paso 4 (siguiente): web y UI
+
+Objetivo: aplicación usable en el navegador con HTMX y el tema oscuro.
+
+- [ ] `app/deps.py`: servicios y `LoginRateLimiter` en `app.extensions`.
+- [ ] Auth: login/logout, CSRF, rate limit y `login_required`.
+- [ ] Rutas de categorías, budgets, movimientos y dashboard.
+- [ ] Plantillas `base.html`, páginas y `partials/` con los IDs del spec.
+- [ ] `app.js`: toasts, `htmx:beforeSwap` y ciclo de formularios.
+- [ ] Pipeline PostCSS y tokens del tema oscuro/verde.
+- [ ] Tests de rutas, render, HTMX y auth.
+- [ ] Commits con CI verde.
+
+## Despliegue
+
+Todavía **no** se despliega. El orden es:
+
+1. Terminar la fase 4 (UI usable).
+2. Fase 5: `Dockerfile`, compose de producción, site de Nginx, certbot,
+   secrets de GitHub y backups.
+3. Primer deploy y verificación de `/healthz` por HTTPS.
+
+El VPS ya está preparado (Docker, DNS, Nginx existente); falta el artefacto que
+se va a desplegar.
 
 ## Diseño UI (fase 4)
 
@@ -261,13 +290,14 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 ## Historial de commits relevante
 
 ```text
+c7501bc feat: add movement and dashboard services
+d0ac4cc docs: add Practical UI reference and finish phase 2 progress
 73182d0 feat: add category and budget services with PostgreSQL tests
 644a2f4 test: cover model metadata and update progress for phase 2a
 06b356a feat: add PostgreSQL schema and Alembic baseline
 c68ab25 chore: set DeepSeek default model and add Context7/Figma MCPs
 9743e82 ci: update to checkout and setup-python v7
 50fa352 feat: scaffold app foundations with config, logging and shared utilities
-d872581 docs: correct deployment domain to finance.cristhianjhl.com
 ```
 
 ## Cómo retomar
@@ -277,4 +307,4 @@ d872581 docs: correct deployment domain to finance.cristhianjhl.com
 3. `source .venv/bin/activate`
 4. `docker compose up -d db`
 5. `opencode -s "$(cat .opencode-session)"`
-6. Pide: “Lee PROGRESS.md y continúa con el Paso 3”.
+6. Pide: “Lee PROGRESS.md y continúa con el Paso 4 (web y UI)”.
