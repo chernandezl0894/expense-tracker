@@ -12,6 +12,8 @@ gastos.
 El diseño técnico completo vive en
 [`docs/superpowers/specs/2026-11-30-expense-tracker-design.md`](docs/superpowers/specs/2026-11-30-expense-tracker-design.md).
 El estado de avance y los pendientes están en [`PROGRESS.md`](PROGRESS.md).
+La guía de interfaz está en [`DESIGN.md`](DESIGN.md) y el archivo Figma de
+referencia es `Practical-UI-design-system-v1.1.0.fig`.
 
 ## Desarrollo local
 
@@ -20,9 +22,16 @@ uv venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
 cp .env.example .env
+docker compose up -d db
+alembic upgrade head
+flask --app wsgi seed-categories
 pytest
 flask --app wsgi run --debug
 ```
 
-El arranque de la aplicación y la base de datos se completan en las fases
-siguientes del plan.
+La base `finance_test` la crea `deploy/init-test-db.sql` en el primer arranque
+del volumen. Si el volumen ya existía, créala a mano:
+
+```bash
+docker compose exec -T db psql -U finance -d postgres -c "CREATE DATABASE finance_test"
+```

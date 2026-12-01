@@ -20,7 +20,7 @@ opencode -s "$(cat .opencode-session)"
 
 Si prefieres abrir una sesión nueva, usa este prompt:
 
-> Lee `PROGRESS.md` y `docs/superpowers/specs/2026-11-30-expense-tracker-design.md`. Confirma el estado y continúa con el Paso 2b (repositorios y servicios de categorías y budgets).
+> Lee `PROGRESS.md` y `docs/superpowers/specs/2026-11-30-expense-tracker-design.md`. Confirma el estado y continúa con el Paso 3 (movimientos y dashboard).
 
 ## Resumen
 
@@ -42,18 +42,20 @@ gastos.
 | Repo público                       | ✅ Creado, `main` con el spec y el Paso 1     |
 | Paso 1: fundaciones                | ✅ Completado                                 |
 | CI (lint + tests)                  | ✅ Verde                                      |
-| Tests locales                      | ✅ 60 passed, 98.6 % cobertura                |
+| Tests locales                      | ✅ 85 passed, 92.4 % cobertura                |
 | DNS                                | ✅ `finance.cristhianjhl.com → 181.215.135.9` |
 | Docker en el VPS                   | ✅ `deploy` puede ejecutar `docker ps`        |
 | Nginx + certbot                    | ⏳ Pendiente (fase 5)                         |
 | Deploy automático                  | ⏳ Pendiente (fase 5)                         |
-| Paso 2: datos + categorías/budgets | 🟡 2a listo (esquema + Alembic); 2b siguiente |
+| Paso 2: datos + categorías/budgets | ✅ Completado                                 |
+| Paso 3: movimientos + dashboard    | ⏳ Siguiente                                  |
 
 ## OpenCode
 
 - Config del proyecto: `opencode.json` con `$schema`, modelo por defecto `deepseek/deepseek-flash`.
 - MCP `context7`: remoto, conectado (`https://mcp.context7.com/mcp`).
-- MCP `figma`: remoto, **pendiente de autenticación** (`/mcps` → figma → sign in).
+- MCP `figma`: remoto, conectado (`https://mcp.figma.com/mcp`). El archivo de
+  referencia es `Practical-UI-design-system-v1.1.0.fig`.
 - Si aparece `fatal: could not read Username`, el credential cache de git expiró:
   `git config --local credential.helper '!gh auth git-credential'`.
 
@@ -149,7 +151,7 @@ Resultado: `55 passed`, cobertura 98.7 %, Ruff limpio.
   proyecto declara `>=3.12`.
 - Los tests no necesitan PostgreSQL en esta fase porque no hay modelos.
 
-## Paso 2 en curso
+## Paso 2 completado
 
 Objetivo: PostgreSQL + Alembic + dominio de categorías y budgets, con tests
 reales contra PostgreSQL.
@@ -164,24 +166,24 @@ reales contra PostgreSQL.
       (incluye el modelo `Movement` como metadata, aunque su servicio llegue en el
       Paso 3).
 - [x] Modelos SQLAlchemy: `Category`, `Budget`, `Movement`.
-- [ ] `CategoryRepository` / `CategoryService` (listar, crear, renombrar,
+- [x] `CategoryRepository` / `CategoryService` (listar, crear, renombrar,
       borrar con protección de uso).
-- [ ] `BudgetRepository.status_for_period` con filas persistidas + virtuales.
-- [ ] `BudgetService` (`set` upsert, `update` solo monto, `delete`).
-- [ ] `flask seed-categories` idempotente.
-- [ ] `/healthz` con `SELECT 1` y 503 si falla.
-- [ ] CI: servicio PostgreSQL en `test` y `migrations`; `alembic check`.
-- [ ] Tests: UUID, dinero, periodos, categorías, budgets, filas virtuales,
+- [x] `BudgetRepository.status_for_period` con filas persistidas + virtuales.
+- [x] `BudgetService` (`set` upsert, `update` solo monto, `delete`).
+- [x] `flask seed-categories` idempotente.
+- [x] `/healthz` con `SELECT 1` y 503 si falla.
+- [x] CI: servicio PostgreSQL en `test` y `migrations`; `alembic check`.
+- [x] Tests: UUID, dinero, periodos, categorías, budgets, filas virtuales,
       `IntegrityError` 23503/23505 y `22P02`, rollback.
-- [ ] Actualizar `PROGRESS.md` al terminar.
+- [x] Actualizar `PROGRESS.md` al terminar.
 
-### Comandos previstos
+### Comandos
 
 ```bash
 docker compose up -d db
-docker compose exec -T db psql -U finance -d postgres -c "CREATE DATABASE finance_test"
 alembic upgrade head
-pytest
+flask --app wsgi seed-categories
+pytest --cov=app
 ```
 
 ### Riesgos a vigilar
@@ -192,6 +194,27 @@ pytest
 - `TRUNCATE movements, budgets, categories CASCADE` antes de cada test.
 - Los servicios hacen `commit()`; el aislamiento es por truncado, no por
   savepoints.
+
+## Paso 3 (siguiente)
+
+Objetivo: movimientos y dashboard de solo lectura.
+
+- [ ] `MovementType`, `MovementForm`, `MovementFilters`, `Totals`.
+- [ ] `MovementRepository.list/get/create/update/delete/totals/recent`.
+- [ ] `MovementService` con validación de tipo, monto, fecha y `category_id`
+      (UUID + FK), rollback y logs de dominio.
+- [ ] `DashboardService.cards(month)` y `summary(month)`.
+- [ ] Tests de `transaction` excluido, orden del listado, `recent(8)` global,
+      mes y filtros.
+- [ ] Actualizar `PROGRESS.md`.
+
+## Diseño UI (fase 4)
+
+- `DESIGN.md` contiene la guía de *Practical UI* (tokens, tipografía, color,
+  accesibilidad).
+- Archivo Figma de referencia: `Practical-UI-design-system-v1.1.0.fig`.
+- El tema final será oscuro con acento verde; se adaptarán los tokens de
+  Practical UI al spec, no se copiarán literalmente.
 
 ## Pendientes de infraestructura (fase 5)
 
@@ -238,23 +261,20 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 ## Historial de commits relevante
 
 ```text
+73182d0 feat: add category and budget services with PostgreSQL tests
+644a2f4 test: cover model metadata and update progress for phase 2a
+06b356a feat: add PostgreSQL schema and Alembic baseline
+c68ab25 chore: set DeepSeek default model and add Context7/Figma MCPs
 9743e82 ci: update to checkout and setup-python v7
 50fa352 feat: scaffold app foundations with config, logging and shared utilities
 d872581 docs: correct deployment domain to finance.cristhianjhl.com
-f489968 docs: resolve final review consistency findings
-b3ee585 docs: switch deployment frontend to host Nginx with certbot
-cdd3125 docs: make HTMX error partials target-aware
-72b31f7 docs: finalize HTMX error, view-state and budget ownership contracts
-de2d60e docs: close spec contract gaps for forms, services and deploy
 ```
 
-## Cómo retomar mañana
+## Cómo retomar
 
 1. `cd /home/cristhianjhl/github/chernandezl0894/expense-tracker`
 2. `git pull`
 3. `source .venv/bin/activate`
-4. `opencode -s "$(cat .opencode-session)"`
-
-- opencode -s ses_dd19f13baffextiLDosDeU4i6w
-
-5. Pide: “Lee PROGRESS.md y continúa con el Paso 2”.
+4. `docker compose up -d db`
+5. `opencode -s "$(cat .opencode-session)"`
+6. Pide: “Lee PROGRESS.md y continúa con el Paso 3”.
