@@ -19,6 +19,8 @@ class Budget(TimestampMixin, db.Model):
     period = db.Column(Date, nullable=False)
     amount = db.Column(Numeric(14, 2), nullable=False)
 
+    category = db.relationship("Category", lazy="selectin")
+
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_budgets_amount_positive"),
         CheckConstraint("EXTRACT(DAY FROM period) = 1", name="ck_budgets_period_first_day"),

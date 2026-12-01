@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Movimientos · Finance{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">Registro</p>
+      <h1>Movimientos</h1>
+    </div>
+  </div>
+
+  <div id="movements-content">
+    <div id="summary-cards">
+      {% include "movements/partials/_cards.html" %}
+    </div>
+
+    <div id="movement-form-slot">
+      {% include "movements/partials/form.html" %}
+    </div>
+
+    <section id="movements-panel">
+      {% include "movements/partials/_panel_content.html" %}
+    </section>
+  </div>
+{% endblock %}

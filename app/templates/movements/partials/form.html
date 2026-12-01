@@ -1,0 +1,69 @@
+<div id="movement-form" class="card form-card">
+  <div class="panel-head">
+    <h2>{{ "Editar movimiento" if mode == "edit" else "Nuevo movimiento" }}</h2>
+  </div>
+  {% if banner %}
+    <div class="alert alert--danger" role="alert">{{ banner }}</div>
+  {% endif %}
+  <form
+    {% if mode == "edit" %}
+      hx-put="{{ url_for('movements.update', movement_id=movement.id) }}"
+    {% else %}
+      hx-post="{{ url_for('movements.create') }}" method="post" action="{{ url_for('movements.create') }}"
+    {% endif %}
+    hx-target="#movement-form-slot"
+    hx-swap="innerHTML"
+    class="form-grid"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="view_month" value="{{ month.strftime('%Y-%m') }}">
+    <input type="hidden" name="view_type" value="{{ type_filter.value if type_filter else '' }}">
+    <input type="hidden" name="view_category_id" value="{{ category_filter or '' }}">
+
+    <label>
+      Tipo
+      <select name="type" required>
+        <option value="expense" {{ 'selected' if form.type == 'expense' }}>Gasto</option>
+        <option value="income" {{ 'selected' if form.type == 'income' }}>Ingreso</option>
+        <option value="transaction" {{ 'selected' if form.type == 'transaction' }}>Pago de deuda</option>
+      </select>
+      {% if errors.type %}<span class="field-error">{{ errors.type }}</span>{% endif %}
+    </label>
+
+    <label>
+      Monto
+      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" required>
+      {% if errors.amount %}<span class="field-error">{{ errors.amount }}</span>{% endif %}
+    </label>
+
+    <label>
+      Fecha
+      <input type="date" name="occurred_on" value="{{ form.occurred_on }}" required>
+      {% if errors.occurred_on %}<span class="field-error">{{ errors.occurred_on }}</span>{% endif %}
+    </label>
+
+    <label>
+      Categoría
+      <select name="category_id" required>
+        <option value="">Selecciona…</option>
+        {% for category in categories %}
+          <option value="{{ category.id }}" {{ 'selected' if form.category_id == category.id|string }}>{{ category.name }}</option>
+        {% endfor %}
+      </select>
+      {% if errors.category_id %}<span class="field-error">{{ errors.category_id }}</span>{% endif %}
+    </label>
+
+    <label class="span-2">
+      Nota
+      <input name="note" value="{{ form.note }}" maxlength="500" placeholder="Opcional">
+      {% if errors.note %}<span class="field-error">{{ errors.note }}</span>{% endif %}
+    </label>
+
+    <div class="form-actions span-2">
+      <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
+      <button class="button button--ghost" type="button"
+        hx-get="{{ url_for('movements.new', view_month=month.strftime('%Y-%m'), view_type=type_filter.value if type_filter else '', view_category_id=category_filter or '') }}"
+        hx-target="#movement-form-slot" hx-swap="innerHTML">Limpiar</button>
+    </div>
+  </form>
+</div>

@@ -1,0 +1,23 @@
+{
+  "name": "expense-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PostCSS pipeline for the expense tracker UI",
+  "scripts": {
+    "css:build": "NODE_ENV=production postcss assets/css/main.css -o app/static/css/app.css",
+    "css:dev": "postcss assets/css/main.css -o app/static/css/app.css",
+    "css:watch": "postcss assets/css/main.css -o app/static/css/app.css --watch"
+  },
+  "browserslist": [
+    "last 2 versions",
+    "not dead"
+  ],
+  "devDependencies": {
+    "autoprefixer": "^10.7.1",
+    "cssnano": "^8.0.10",
+    "postcss": "^8.5.34",
+    "postcss-cli": "^12.0.0",
+    "postcss-import": "^17.0.1",
+    "postcss-nesting": "^14.0.3"
+  }
+}

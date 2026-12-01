@@ -21,6 +21,8 @@ referencia es `Practical-UI-design-system-v1.1.0.fig`.
 uv venv
 source .venv/bin/activate
 uv pip install -e ".[dev]"
+npm ci
+npm run css:build
 cp .env.example .env
 docker compose up -d db
 alembic upgrade head
@@ -28,6 +30,9 @@ flask --app wsgi seed-categories
 pytest
 flask --app wsgi run --debug
 ```
+
+Para desarrollo de estilos, deja `npm run css:watch` en otra terminal.
+El CSS compilado (`app/static/css/app.css`) está ignorado por git.
 
 La base `finance_test` la crea `deploy/init-test-db.sql` en el primer arranque
 del volumen. Si el volumen ya existía, créala a mano:

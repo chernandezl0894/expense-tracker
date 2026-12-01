@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Finance{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <script
+      src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"
+      integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+"
+      crossorigin="anonymous"
+      defer
+    ></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  </head>
+  <body hx-headers='{"X-CSRFToken": "{{ csrf_token() }}"}'>
+    <div id="toast-root" aria-live="polite" aria-atomic="true"></div>
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('dashboard.index') }}">finance<span>.</span></a>
+      <nav class="nav" aria-label="Principal">
+        <a href="{{ url_for('dashboard.index') }}" class="{{ 'is-active' if request.endpoint == 'dashboard.index' }}">Resumen</a>
+        <a href="{{ url_for('movements.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('movements.') }}">Movimientos</a>
+        <a href="{{ url_for('budgets.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('budgets.') }}">Presupuestos</a>
+        <a href="{{ url_for('categories.index') }}" class="{{ 'is-active' if request.endpoint and request.endpoint.startswith('categories.') }}">Categorías</a>
+      </nav>
+      <form method="post" action="{{ url_for('auth.logout') }}" class="logout-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="button button--ghost button--small" type="submit">Salir</button>
+      </form>
+    </header>
+    <main class="container">
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+<div class="cards">
+  <article class="card card--metric">
+    <span class="metric-label">Ingresos</span>
+    <strong class="metric-value">{{ totals.income|money }}</strong>
+  </article>
+  <article class="card card--metric">
+    <span class="metric-label">Gastos</span>
+    <strong class="metric-value">{{ totals.expense|money }}</strong>
+  </article>
+  <article class="card card--metric">
+    <span class="metric-label">Balance</span>
+    <strong class="metric-value {{ 'text-danger' if totals.balance < 0 }}">{{ totals.balance|money }}</strong>
+  </article>
+  <article class="card card--metric">
+    <span class="metric-label">Pagos de deuda</span>
+    <strong class="metric-value">{{ totals.debt_payments|money }}</strong>
+    <small class="muted">No afecta el balance</small>
+  </article>
+</div>

@@ -40,6 +40,8 @@ class Movement(TimestampMixin, db.Model):
     )
     note = db.Column(String(500), nullable=True)
 
+    category = db.relationship("Category", lazy="selectin")
+
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_movements_amount_positive"),
         Index("ix_movements_occurred_on", "occurred_on"),

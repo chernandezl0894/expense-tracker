@@ -1,0 +1,25 @@
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>Nombre</th><th class="actions-col">Acciones</th></tr>
+    </thead>
+    <tbody>
+      {% for category in categories %}
+        <tr>
+          <td>{{ category.name }}</td>
+          <td class="row-actions">
+            <button class="button button--ghost button--small" type="button"
+              hx-get="{{ url_for('categories.edit', category_id=category.id) }}"
+              hx-target="#category-form-slot" hx-swap="innerHTML">Editar</button>
+            <button class="button button--danger button--small" type="button"
+              hx-delete="{{ url_for('categories.delete', category_id=category.id) }}"
+              hx-target="#category-list" hx-swap="outerHTML"
+              hx-confirm="¿Borrar la categoría «{{ category.name }}»?">Borrar</button>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="2" class="empty">Todavía no hay categorías.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

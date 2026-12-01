@@ -1,0 +1,63 @@
+<div id="budget-form" class="card form-card">
+  <div class="panel-head">
+    <h2>{{ "Editar presupuesto" if mode == "edit" else "Nuevo presupuesto" }}</h2>
+  </div>
+  {% if banner %}
+    <div class="alert alert--danger" role="alert">{{ banner }}</div>
+  {% endif %}
+  <form
+    {% if mode == "edit" %}
+      hx-put="{{ url_for('budgets.update', budget_id=budget.id) }}"
+    {% else %}
+      hx-post="{{ url_for('budgets.create') }}" method="post" action="{{ url_for('budgets.create') }}"
+    {% endif %}
+    hx-target="#budget-form-slot"
+    hx-swap="innerHTML"
+    class="form-grid"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="view_month" value="{{ view_month.strftime('%Y-%m') }}">
+
+    {% if mode == "edit" %}
+      <div>
+        <span class="field-label">Categoría</span>
+        <p class="read-only">{{ budget.category.name }}</p>
+      </div>
+      <div>
+        <span class="field-label">Mes</span>
+        <p class="read-only">{{ budget.period|month_label }}</p>
+      </div>
+    {% else %}
+      <label>
+        Categoría
+        <select name="category_id" required>
+          <option value="">Selecciona…</option>
+          {% for category in categories %}
+            <option value="{{ category.id }}" {{ 'selected' if form.category_id == category.id|string }}>{{ category.name }}</option>
+          {% endfor %}
+        </select>
+        {% if errors.category_id %}<span class="field-error">{{ errors.category_id }}</span>{% endif %}
+      </label>
+      <label>
+        Mes
+        <input type="month" name="period" value="{{ form.period }}" required>
+        {% if errors.period %}<span class="field-error">{{ errors.period }}</span>{% endif %}
+      </label>
+    {% endif %}
+
+    <label>
+      Monto
+      <input name="amount" value="{{ form.amount }}" inputmode="decimal" placeholder="0.00" required>
+      {% if errors.amount %}<span class="field-error">{{ errors.amount }}</span>{% endif %}
+    </label>
+
+    <div class="form-actions span-2">
+      <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
+      {% if mode == "edit" %}
+        <button class="button button--ghost" type="button"
+          hx-get="{{ url_for('budgets.new', month=view_month.strftime('%Y-%m')) }}"
+          hx-target="#budget-form-slot" hx-swap="innerHTML">Cancelar</button>
+      {% endif %}
+    </div>
+  </form>
+</div>

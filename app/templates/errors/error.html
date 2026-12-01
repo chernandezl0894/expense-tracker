@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{{ code }} · Finance</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  </head>
+  <body class="auth-page">
+    <main class="auth-card">
+      <a class="brand" href="{{ url_for('dashboard.index') }}">finance<span>.</span></a>
+      <p class="eyebrow">Error {{ code }}</p>
+      <h1>{{ message }}</h1>
+      <p class="muted">Si el problema continúa, revisa los logs del servidor con el request_id de esta petición.</p>
+      <a class="button" href="{{ url_for('dashboard.index') }}">Volver al resumen</a>
+    </main>
+  </body>
+</html>

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import pytest
-from flask import Blueprint
 
 from app import create_app
 from app.shared.http import error_toast, error_with_partial, login_required, toast_response
@@ -10,13 +9,7 @@ from app.shared.http import error_toast, error_with_partial, login_required, toa
 @pytest.fixture
 def http_app(settings):
     application = create_app(settings)
-    auth = Blueprint("auth", __name__)
-
-    @auth.get("/login")
-    def login():
-        return "login"
-
-    application.register_blueprint(auth)
+    application.config["WTF_CSRF_ENABLED"] = False
     return application
 
 

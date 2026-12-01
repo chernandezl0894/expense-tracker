@@ -1,0 +1,71 @@
+<form
+  id="movements-filters"
+  class="filters"
+  hx-get="{{ url_for('movements.index') }}"
+  hx-trigger="change"
+  hx-target="#movements-content"
+  hx-select="#movements-content"
+  hx-swap="outerHTML"
+  hx-push-url="true"
+>
+  <label>
+    Mes
+    <input type="month" name="month" value="{{ month.strftime('%Y-%m') }}">
+  </label>
+  <label>
+    Tipo
+    <select name="type">
+      <option value="">Todos</option>
+      <option value="income" {{ 'selected' if type_filter and type_filter.value == 'income' }}>Ingreso</option>
+      <option value="expense" {{ 'selected' if type_filter and type_filter.value == 'expense' }}>Gasto</option>
+      <option value="transaction" {{ 'selected' if type_filter and type_filter.value == 'transaction' }}>Deuda</option>
+    </select>
+  </label>
+  <label>
+    Categoría
+    <select name="category_id">
+      <option value="">Todas</option>
+      {% for category in categories %}
+        <option value="{{ category.id }}" {{ 'selected' if category_filter and category_filter|string == category.id|string }}>{{ category.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+</form>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Fecha</th>
+        <th>Tipo</th>
+        <th>Categoría</th>
+        <th>Nota</th>
+        <th class="num">Monto</th>
+        <th class="actions-col">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for movement in movements %}
+        <tr>
+          <td>{{ movement.occurred_on|date_label }}</td>
+          <td><span class="badge badge--{{ movement.type.value }}">{{ movement.type|type_label }}</span></td>
+          <td>{{ movement.category.name }}</td>
+          <td class="muted">{{ movement.note or "—" }}</td>
+          <td class="num">{{ movement.amount|money }}</td>
+          <td class="row-actions">
+            <button class="button button--ghost button--small" type="button"
+              hx-get="{{ url_for('movements.edit', movement_id=movement.id, view_month=month.strftime('%Y-%m'), view_type=type_filter.value if type_filter else '', view_category_id=category_filter or '') }}"
+              hx-target="#movement-form-slot" hx-swap="innerHTML">Editar</button>
+            <button class="button button--danger button--small" type="button"
+              hx-delete="{{ url_for('movements.delete', movement_id=movement.id) }}"
+              hx-vals='{"view_month": "{{ month.strftime('%Y-%m') }}", "view_type": "{{ type_filter.value if type_filter else '' }}", "view_category_id": "{{ category_filter or '' }}"}'
+              hx-target="#movements-panel" hx-swap="outerHTML"
+              hx-confirm="¿Borrar este movimiento?">Borrar</button>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty">No hay movimientos para estos filtros.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

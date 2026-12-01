@@ -1,0 +1,50 @@
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>Categoría</th>
+        <th class="num">Presupuesto</th>
+        <th class="num">Gastado</th>
+        <th class="num">Disponible</th>
+        <th>Uso</th>
+        <th class="actions-col">Acciones</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in statuses %}
+        <tr>
+          <td>{{ item.category_name }}</td>
+          <td class="num">{{ item.amount|money }}</td>
+          <td class="num">{{ item.spent|money }}</td>
+          <td class="num {{ 'text-danger' if item.over_budget }}">{{ item.remaining|money }}</td>
+          <td>
+            {% if item.amount %}
+              <div class="progress-row">
+                <progress class="{{ 'is-over' if item.over_budget }}" value="{{ item.spent }}" max="{{ item.amount }}">{{ item.pct }}%</progress>
+                <span class="muted">{{ item.pct }}%</span>
+              </div>
+            {% else %}
+              <span class="badge">Sin presupuesto</span>
+            {% endif %}
+          </td>
+          <td class="row-actions">
+            {% if item.is_virtual %}
+              <span class="muted">—</span>
+            {% else %}
+              <button class="button button--ghost button--small" type="button"
+                hx-get="{{ url_for('budgets.edit', budget_id=item.budget_id, view_month=month.strftime('%Y-%m')) }}"
+                hx-target="#budget-form-slot" hx-swap="innerHTML">Editar</button>
+              <button class="button button--danger button--small" type="button"
+                hx-delete="{{ url_for('budgets.delete', budget_id=item.budget_id) }}"
+                hx-vals='{"view_month": "{{ month.strftime('%Y-%m') }}"}'
+                hx-target="#budget-table" hx-swap="outerHTML"
+                hx-confirm="¿Borrar el presupuesto de {{ item.category_name }}?">Borrar</button>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="empty">Todavía no hay presupuestos este mes.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

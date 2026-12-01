@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Entrar · Finance</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  </head>
+  <body class="auth-page">
+    <main class="auth-card">
+      <a class="brand" href="{{ url_for('auth.login_form') }}">finance<span>.</span></a>
+      <h1>Entrar</h1>
+      <p class="muted">Tu tablero personal de finanzas.</p>
+      {% if error %}
+        <div class="alert alert--danger" role="alert">{{ error }}</div>
+      {% endif %}
+      <form method="post" action="{{ url_for('auth.login') }}" class="stack">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>
+          Usuario
+          <input name="username" value="{{ username }}" autocomplete="username" required autofocus>
+        </label>
+        <label>
+          Contraseña
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button class="button" type="submit">Entrar</button>
+      </form>
+    </main>
+  </body>
+</html>

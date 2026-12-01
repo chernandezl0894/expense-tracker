@@ -57,6 +57,18 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80
 
+  css:
+    name: CSS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run css:build
+
   migrations:
     name: Migrations
     runs-on: ubuntu-latest

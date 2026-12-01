@@ -1,0 +1,33 @@
+<div id="category-form" class="card form-card">
+  <div class="panel-head">
+    <h2>{{ "Editar categoría" if mode == "edit" else "Nueva categoría" }}</h2>
+  </div>
+  {% if banner %}
+    <div class="alert alert--danger" role="alert">{{ banner }}</div>
+  {% endif %}
+  <form
+    {% if mode == "edit" %}
+      hx-put="{{ url_for('categories.rename', category_id=category_id) }}"
+    {% else %}
+      hx-post="{{ url_for('categories.create') }}" method="post" action="{{ url_for('categories.create') }}"
+    {% endif %}
+    hx-target="#category-form-slot"
+    hx-swap="innerHTML"
+    class="form-row"
+  >
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="grow">
+      Nombre
+      <input name="name" value="{{ form.name }}" maxlength="80" required autocomplete="off">
+      {% if errors.name %}<span class="field-error">{{ errors.name }}</span>{% endif %}
+    </label>
+    <div class="form-actions">
+      <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
+      {% if mode == "edit" %}
+        <button class="button button--ghost" type="button"
+          hx-get="{{ url_for('categories.new') }}"
+          hx-target="#category-form-slot" hx-swap="innerHTML">Cancelar</button>
+      {% endif %}
+    </div>
+  </form>
+</div>

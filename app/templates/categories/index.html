@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Categorías · Finance{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">Catálogo</p>
+      <h1>Categorías</h1>
+    </div>
+  </div>
+
+  <div id="category-form-slot">
+    {% include "categories/partials/form.html" %}
+  </div>
+
+  {% include "categories/partials/list.html" %}
+{% endblock %}

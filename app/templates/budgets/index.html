@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Presupuestos · Finance{% endblock %}
+{% block content %}
+  <div id="budgets-content">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow">Planificación</p>
+        <h1>Presupuestos</h1>
+      </div>
+      <label class="month-control">
+        <span class="sr-only">Mes</span>
+        <input
+          type="month"
+          name="month"
+          value="{{ month.strftime('%Y-%m') }}"
+          hx-get="{{ url_for('budgets.index') }}"
+          hx-target="#budgets-content"
+          hx-select="#budgets-content"
+          hx-swap="outerHTML"
+          hx-trigger="change"
+          hx-push-url="true"
+        >
+      </label>
+    </div>
+
+    <div id="budget-form-slot">
+      {% include "budgets/partials/form.html" %}
+    </div>
+    {% include "budgets/partials/table.html" %}
+  </div>
+{% endblock %}
