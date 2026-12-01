@@ -329,14 +329,14 @@ python -c "from werkzeug.security import generate_password_hash; print(generate_
 ## Historial de commits relevante
 
 ```text
+f367d10 feat: add production Docker, Nginx and deploy pipeline
+3a69fd8 fix: load categories into the budget form
 f82dd60 feat: build HTMX UI with auth, routes and dark theme
 c7501bc feat: add movement and dashboard services
 d0ac4cc docs: add Practical UI reference and finish phase 2 progress
 73182d0 feat: add category and budget services with PostgreSQL tests
 644a2f4 test: cover model metadata and update progress for phase 2a
 06b356a feat: add PostgreSQL schema and Alembic baseline
-c68ab25 chore: set DeepSeek default model and add Context7/Figma MCPs
-9743e82 ci: update to checkout and setup-python v7
 ```
 
 ## Cómo retomar
