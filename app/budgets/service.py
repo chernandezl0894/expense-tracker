@@ -41,8 +41,14 @@ class BudgetService:
 
     def set(self, form: BudgetForm) -> tuple[BudgetStatus, bool]:
         category_id = self._parse_category_id(form.category_id)
-        period = parse_month(form.period)
-        amount = parse_amount(form.amount)
+        try:
+            period = parse_month(form.period)
+        except ValueError as exc:
+            raise ValidationError(str(exc), field="period") from exc
+        try:
+            amount = parse_amount(form.amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc), field="amount") from exc
         try:
             budget, created = self.repository.upsert(category_id, period, amount)
             db.session.commit()
@@ -56,7 +62,10 @@ class BudgetService:
 
     def update(self, budget_id: UUID, form: BudgetUpdateForm) -> BudgetStatus:
         budget = self.get(budget_id)
-        amount = parse_amount(form.amount)
+        try:
+            amount = parse_amount(form.amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc), field="amount") from exc
         try:
             self.repository.update(budget, amount)
             db.session.commit()

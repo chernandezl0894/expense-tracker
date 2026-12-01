@@ -148,10 +148,12 @@ def test_missing_category_is_validation_error(ctx) -> None:
 
 def test_invalid_period_and_amount(ctx) -> None:
     category = _category()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValidationError) as period_error:
         BudgetService().set(BudgetForm(category_id=str(category.id), period="2026-13", amount="10.00"))
-    with pytest.raises(ValueError):
+    assert period_error.value.field == "period"
+    with pytest.raises(ValidationError) as amount_error:
         BudgetService().set(BudgetForm(category_id=str(category.id), period="2026-11", amount="0"))
+    assert amount_error.value.field == "amount"
 
 
 def test_update_missing_budget_raises(ctx) -> None:
