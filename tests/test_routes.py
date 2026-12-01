@@ -72,6 +72,22 @@ def test_logout(client) -> None:
     assert client.get("/").status_code == 302
 
 
+def test_pages_use_dialog_for_forms(client) -> None:
+    _login(client)
+    for path, label in (
+        ("/movements", "Nuevo movimiento"),
+        ("/budgets", "Nuevo presupuesto"),
+        ("/categories", "Nueva categoría"),
+    ):
+        body = client.get(path).get_data(as_text=True)
+        assert 'id="form-dialog"' in body
+        assert label in body
+
+    form = client.get("/movements/new", headers=_htmx()).get_data(as_text=True)
+    assert 'hx-target="#form-dialog-content"' in form
+    assert "data-dialog-close" in form
+
+
 def test_create_category_with_htmx(client) -> None:
     _login(client)
     response = client.post(
@@ -83,6 +99,7 @@ def test_create_category_with_htmx(client) -> None:
     body = response.get_data(as_text=True)
     trigger = json.loads(response.headers["HX-Trigger"])
     assert trigger["toast"]["message"] == "Categoría creada"
+    assert trigger["closeDialog"] is True
     assert 'hx-swap-oob="innerHTML"' in body
 
     page = client.get("/categories")
@@ -94,7 +111,8 @@ def test_budget_form_lists_created_categories(client) -> None:
     client.post("/categories", data={"name": "Comida"}, headers=_htmx())
 
     page = client.get("/budgets").get_data(as_text=True)
-    assert "Comida" in page
+    assert "Nuevo presupuesto" in page
+    assert 'id="form-dialog"' in page
 
     form = client.get("/budgets/new", headers=_htmx()).get_data(as_text=True)
     assert "Comida" in form

@@ -117,6 +117,79 @@
   flex-wrap: wrap;
 }
 
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+#dashboard-content {
+  display: grid;
+  gap: var(--space-8);
+}
+
+#movements-content,
+#budgets-content {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.dialog {
+  position: fixed;
+  inset: 0;
+  width: min(100% - 2rem, 40rem);
+  max-height: min(90vh, 48rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--stroke-weak);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  color: var(--text-strong);
+  box-shadow: var(--shadow-overlay);
+  overflow: auto;
+}
+
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.dialog-close {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-weak);
+  font-size: var(--text-24);
+  line-height: 1;
+}
+
+.dialog-close:hover {
+  background: var(--fill-hover);
+  color: var(--text-strong);
+}
+
+.dialog .form-card {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dialog .form-card .panel-head {
+  padding-right: var(--space-12);
+}
+
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+
 .eyebrow {
   margin-bottom: var(--space-1);
   color: var(--text-weak);
@@ -218,5 +291,18 @@
   .container {
     width: min(100% - 2rem, var(--content-width));
     padding-block: var(--space-6) var(--space-12);
+  }
+
+  .page-actions {
+    width: 100%;
+  }
+
+  .page-actions .button {
+    flex: 1;
+  }
+
+  .dialog {
+    width: min(100% - 1rem, 40rem);
+    max-height: 92vh;
   }
 }

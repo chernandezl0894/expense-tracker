@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from app import create_app
@@ -48,6 +50,16 @@ def test_toast_response_sets_trigger(http_app, http_client) -> None:
     response = http_client.get("/toast")
     assert response.get_data(as_text=True) == "<div>ok</div>"
     assert "guardado" in response.headers["HX-Trigger"]
+
+
+def test_toast_response_can_close_dialog(http_app, http_client) -> None:
+    @http_app.get("/toast-close")
+    def toast():
+        return toast_response("<div>ok</div>", "guardado", close_dialog=True)
+
+    response = http_client.get("/toast-close")
+    payload = json.loads(response.headers["HX-Trigger"])
+    assert payload["closeDialog"] is True
 
 
 def test_error_toast_retargets_and_marks_fragment(http_app, http_client) -> None:

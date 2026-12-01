@@ -324,12 +324,8 @@ def create() -> ResponseReturnValue:
             type=type_filter.value if type_filter else None,
             category_id=str(category_filter) if category_filter else None,
         )
-    html = (
-        _form_html(_default_form(month), month, type_filter, category_filter)
-        + _oob_panel(month, type_filter, category_filter)
-        + _oob_cards(month)
-    )
-    return toast_response(html, "Movimiento creado")
+    html = _oob_panel(month, type_filter, category_filter) + _oob_cards(month)
+    return toast_response(html, "Movimiento creado", close_dialog=True)
 
 
 @bp.put("/<uuid:movement_id>")
@@ -369,12 +365,8 @@ def update(movement_id: UUID) -> ResponseReturnValue:
             type=type_filter.value if type_filter else None,
             category_id=str(category_filter) if category_filter else None,
         )
-    html = (
-        _form_html(_default_form(month), month, type_filter, category_filter)
-        + _oob_panel(month, type_filter, category_filter)
-        + _oob_cards(month)
-    )
-    return toast_response(html, "Movimiento actualizado")
+    html = _oob_panel(month, type_filter, category_filter) + _oob_cards(month)
+    return toast_response(html, "Movimiento actualizado", close_dialog=True)
 
 
 @bp.delete("/<uuid:movement_id>")

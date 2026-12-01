@@ -10,7 +10,7 @@
           <td class="row-actions">
             <button class="button button--ghost button--small" type="button"
               hx-get="{{ url_for('categories.edit', category_id=category.id) }}"
-              hx-target="#category-form-slot" hx-swap="innerHTML">Editar</button>
+              hx-target="#form-dialog-content" hx-swap="innerHTML">Editar</button>
             <button class="button button--ghost button--small" type="button"
               hx-delete="{{ url_for('categories.delete', category_id=category.id) }}"
               hx-target="#category-list" hx-swap="outerHTML"

@@ -6,16 +6,17 @@
       <p class="eyebrow">Registro</p>
       <h1>Movimientos</h1>
     </div>
-    <a class="button button--secondary" href="{{ url_for('movements.import_page', month=month.strftime('%Y-%m')) }}">Importar CSV</a>
+    <div class="page-actions">
+      <button class="button" type="button"
+        hx-get="{{ url_for('movements.new', view_month=month.strftime('%Y-%m'), view_type=type_filter.value if type_filter else '', view_category_id=category_filter or '') }}"
+        hx-target="#form-dialog-content" hx-swap="innerHTML">Nuevo movimiento</button>
+      <a class="button button--secondary" href="{{ url_for('movements.import_page', month=month.strftime('%Y-%m')) }}">Importar CSV</a>
+    </div>
   </div>
 
   <div id="movements-content">
     <div id="summary-cards">
       {% include "movements/partials/_cards.html" %}
-    </div>
-
-    <div id="movement-form-slot">
-      {% include "movements/partials/form.html" %}
     </div>
 
     <section id="movements-panel">

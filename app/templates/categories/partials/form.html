@@ -11,7 +11,7 @@
     {% else %}
       hx-post="{{ url_for('categories.create') }}" method="post" action="{{ url_for('categories.create') }}"
     {% endif %}
-    hx-target="#category-form-slot"
+    hx-target="#form-dialog-content"
     hx-swap="innerHTML"
     class="form-stack"
   >
@@ -23,11 +23,7 @@
     </label>
     <div class="form-actions">
       <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
-      {% if mode == "edit" %}
-        <button class="button button--ghost" type="button"
-          hx-get="{{ url_for('categories.new') }}"
-          hx-target="#category-form-slot" hx-swap="innerHTML">Cancelar</button>
-      {% endif %}
+      <button class="button button--ghost" type="button" data-dialog-close>Cancelar</button>
     </div>
   </form>
 </div>

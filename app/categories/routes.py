@@ -22,6 +22,10 @@ def _list_html() -> str:
     return render_template("categories/partials/list.html", categories=services().categories.list_all())
 
 
+def _oob_list() -> str:
+    return f'<div id="category-list" hx-swap-oob="innerHTML">{_rows_html()}</div>'
+
+
 def _form_html(
     form: CategoryForm,
     *,
@@ -110,8 +114,7 @@ def create() -> ResponseReturnValue:
 
     if not is_htmx():
         return redirect_after_success("categories.index")
-    html = _form_html(CategoryForm(name="")) + f'<div id="category-list" hx-swap-oob="innerHTML">{_rows_html()}</div>'
-    return toast_response(html, "Categoría creada")
+    return toast_response(_oob_list(), "Categoría creada", close_dialog=True)
 
 
 @bp.put("/<uuid:category_id>")
@@ -125,8 +128,7 @@ def rename(category_id: UUID) -> ResponseReturnValue:
 
     if not is_htmx():
         return redirect_after_success("categories.index")
-    html = _form_html(CategoryForm(name="")) + f'<div id="category-list" hx-swap-oob="innerHTML">{_rows_html()}</div>'
-    return toast_response(html, "Categoría actualizada")
+    return toast_response(_oob_list(), "Categoría actualizada", close_dialog=True)
 
 
 @bp.delete("/<uuid:category_id>")

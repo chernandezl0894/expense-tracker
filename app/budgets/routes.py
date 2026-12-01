@@ -161,10 +161,8 @@ def create() -> ResponseReturnValue:
 
     if not is_htmx():
         return redirect_after_success("budgets.index", month=month.strftime("%Y-%m"))
-    html = _form_html(_new_form(month), month) + (
-        f'<section id="budget-table" hx-swap-oob="innerHTML">{_rows_html(month)}</section>'
-    )
-    return toast_response(html, "Budget creado" if created else "Budget actualizado")
+    html = f'<section id="budget-table" hx-swap-oob="innerHTML">{_rows_html(month)}</section>'
+    return toast_response(html, "Budget creado" if created else "Budget actualizado", close_dialog=True)
 
 
 @bp.put("/<uuid:budget_id>")
@@ -191,10 +189,8 @@ def update(budget_id: UUID) -> ResponseReturnValue:
 
     if not is_htmx():
         return redirect_after_success("budgets.index", month=month.strftime("%Y-%m"))
-    html = _form_html(_new_form(month), month) + (
-        f'<section id="budget-table" hx-swap-oob="innerHTML">{_rows_html(month)}</section>'
-    )
-    return toast_response(html, "Budget actualizado")
+    html = f'<section id="budget-table" hx-swap-oob="innerHTML">{_rows_html(month)}</section>'
+    return toast_response(html, "Budget actualizado", close_dialog=True)
 
 
 @bp.delete("/<uuid:budget_id>")

@@ -29,9 +29,19 @@ def login_required(view: Callable[..., Any]) -> Callable[..., Any]:
     return wrapped
 
 
-def toast_response(html: str, message: str, level: str = "success", status: int = 200) -> Response:
+def toast_response(
+    html: str,
+    message: str,
+    level: str = "success",
+    status: int = 200,
+    *,
+    close_dialog: bool = False,
+) -> Response:
     response = Response(html, status=status, mimetype="text/html")
-    response.headers["HX-Trigger"] = json.dumps({"toast": {"message": message, "level": level}})
+    payload: dict[str, object] = {"toast": {"message": message, "level": level}}
+    if close_dialog:
+        payload["closeDialog"] = True
+    response.headers["HX-Trigger"] = json.dumps(payload)
     return response
 
 

@@ -11,7 +11,7 @@
     {% else %}
       hx-post="{{ url_for('budgets.create') }}" method="post" action="{{ url_for('budgets.create') }}"
     {% endif %}
-    hx-target="#budget-form-slot"
+    hx-target="#form-dialog-content"
     hx-swap="innerHTML"
     class="form-stack"
   >
@@ -53,11 +53,7 @@
 
     <div class="form-actions">
       <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
-      {% if mode == "edit" %}
-        <button class="button button--ghost" type="button"
-          hx-get="{{ url_for('budgets.new', month=view_month.strftime('%Y-%m')) }}"
-          hx-target="#budget-form-slot" hx-swap="innerHTML">Cancelar</button>
-      {% endif %}
+      <button class="button button--ghost" type="button" data-dialog-close>Cancelar</button>
     </div>
   </form>
 </div>

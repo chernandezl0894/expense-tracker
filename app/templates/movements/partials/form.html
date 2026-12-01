@@ -11,7 +11,7 @@
     {% else %}
       hx-post="{{ url_for('movements.create') }}" method="post" action="{{ url_for('movements.create') }}"
     {% endif %}
-    hx-target="#movement-form-slot"
+    hx-target="#form-dialog-content"
     hx-swap="innerHTML"
     class="form-stack"
   >
@@ -61,9 +61,7 @@
 
     <div class="form-actions">
       <button class="button" type="submit">{{ "Guardar" if mode == "edit" else "Agregar" }}</button>
-      <button class="button button--ghost" type="button"
-        hx-get="{{ url_for('movements.new', view_month=month.strftime('%Y-%m'), view_type=type_filter.value if type_filter else '', view_category_id=category_filter or '') }}"
-        hx-target="#movement-form-slot" hx-swap="innerHTML">Limpiar</button>
+      <button class="button button--ghost" type="button" data-dialog-close>Cancelar</button>
     </div>
   </form>
 </div>
